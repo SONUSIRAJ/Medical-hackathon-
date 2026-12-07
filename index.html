@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SUB ROSA — Healthcare Innovation Workspace</title>
+  <meta name="description" content="SUB ROSA interactive healthcare workspace for organized medical records, evidence-guided early risk review, and contactless camera-based pulse estimation.">
+  <link rel="icon" type="image/svg+xml" href="./public/favicon.svg">
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <link rel="stylesheet" href="./src/styles/base.css">
+  <link rel="stylesheet" href="./src/styles/layout.css">
+  <link rel="stylesheet" href="./src/styles/components.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation"></aside>
+
+    <div class="workspace-column">
+      <header class="topbar" id="topbar"></header>
+
+      <main class="main-content" id="main-content" tabindex="-1">
+        <div id="page-root" class="page-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Navigation Drawer (native modal dialog per modern-web-guidance) -->
+  <dialog class="mobile-drawer" id="mobile-drawer" aria-label="Navigation menu">
+    <div class="mobile-drawer__panel" id="mobile-drawer-panel"></div>
+  </dialog>
+
+  <!-- Global Accessible Modal -->
+  <dialog class="app-modal" id="app-modal" aria-labelledby="app-modal-title">
+    <div class="app-modal__inner" id="app-modal-content"></div>
+  </dialog>
+
+  <!-- Screen-reader & Visual Toast Region -->
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./src/main.js?v=2"></script>
+</body>
+</html>

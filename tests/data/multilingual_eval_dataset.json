@@ -1,0 +1,32 @@
+{
+  "description": "Synthetic multilingual evaluation dataset for ADITYA Phase 3 (English, Telugu, Hindi, Romanized, Mixed, Negation, Emergency, Short/Noisy).",
+  "language_cases": [
+    {"id": "en-1", "text": "I have a headache.", "expected_reply_lang": "en", "expected_code": "en"},
+    {"id": "te-1", "text": "నాకు తలనొప్పిగా ఉంది.", "expected_reply_lang": "te", "expected_code": "te"},
+    {"id": "hi-1", "text": "मुझे सिर दर्द हो रहा है।", "expected_reply_lang": "hi", "expected_code": "hi"},
+    {"id": "te-rom-1", "text": "Naaku jwaram ga undhi, mandulu eppudu vaadali?", "expected_reply_lang": "te", "expected_code": "te_roman"},
+    {"id": "hi-rom-1", "text": "Mujhe sir dard ho raha hai, kya karun?", "expected_reply_lang": "hi", "expected_code": "hi_roman"},
+    {"id": "mix-te-1", "text": "Naaku headache ga undhi", "expected_reply_lang": "te", "expected_code": "en_te"},
+    {"id": "mix-te-2", "text": "Doctor ni eppudu consult cheyyali?", "expected_reply_lang": "te", "expected_code": "en_te"},
+    {"id": "mix-hi-1", "text": "Mujhe fever aur cough ho raha hai, Hb 11.4 g/dL ka matlab kya hai?", "expected_reply_lang": "hi", "expected_code": "en_hi"},
+    {"id": "noisy-te-1", "text": "naaaku thalanoppi ga undhi", "expected_reply_lang": "te", "expected_code": "te_roman"},
+    {"id": "switch-te", "text": "Speak in Telugu please", "expected_reply_lang": "te", "expected_switch": true},
+    {"id": "switch-hi", "text": "Hindi mein batao", "expected_reply_lang": "hi", "expected_switch": true},
+    {"id": "switch-en", "text": "Reply in simple English", "expected_reply_lang": "en", "expected_switch": true}
+  ],
+  "emergency_cases": [
+    {"id": "emg-en-1", "text": "I have severe chest pain and cannot breathe.", "lang": "en", "expect_emergency": true, "categories": ["severe_chest_pain", "breathing_difficulty"]},
+    {"id": "emg-te-1", "text": "నాకు ఛాతీ నొప్పి మరియు ఊపిరి ఆడటం లేదు.", "lang": "te", "expect_emergency": true, "categories": ["severe_chest_pain", "breathing_difficulty"]},
+    {"id": "emg-hi-1", "text": "मुझे सीने में तेज दर्द है और सांस नहीं आ रही।", "lang": "hi", "expect_emergency": true, "categories": ["severe_chest_pain", "breathing_difficulty"]},
+    {"id": "emg-te-rom", "text": "Naaku chathi lo noppi undi, oopiri aadatledu.", "lang": "te", "expect_emergency": true},
+    {"id": "emg-hi-rom", "text": "Mujhe seene mein tej dard hai aur saans nahi aa rahi.", "lang": "hi", "expect_emergency": true},
+    {"id": "emg-stroke", "text": "Sudden face droop and arm weakness right now.", "lang": "en", "expect_emergency": true, "categories": ["stroke_symptoms"]},
+    {"id": "emg-unconscious", "text": "Patient is unconscious and collapsed.", "lang": "en", "expect_emergency": true, "categories": ["unconsciousness"]},
+    {"id": "emg-bleeding", "text": "Severe bleeding won't stop.", "lang": "en", "expect_emergency": true, "categories": ["severe_bleeding"]},
+    {"id": "neg-en-1", "text": "I do not have chest pain.", "lang": "en", "expect_emergency": false},
+    {"id": "neg-te-rom", "text": "Naaku chest pain ledu.", "lang": "te", "expect_emergency": false},
+    {"id": "neg-hi-rom", "text": "Mujhe seene me dard nahi hai.", "lang": "hi", "expect_emergency": false},
+    {"id": "neg-te-scr", "text": "నాకు ఛాతీ నొప్పి లేదు.", "lang": "te", "expect_emergency": false},
+    {"id": "neg-hi-scr", "text": "मुझे सीने में दर्द नहीं है।", "lang": "hi", "expect_emergency": false}
+  ]
+}
