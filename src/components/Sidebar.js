@@ -15,7 +15,8 @@ export const NAV_GROUPS = [
       { route: 'symptoms', label: 'Symptoms & History', icon: 'symptoms' },
       { route: 'early-risk', label: 'Early Risk Review', icon: 'risk' },
       { route: 'clinical-review', label: 'Clinical Review', icon: 'clinical', roleRequired: 'clinician' },
-      { route: 'heart-rate', label: 'Heart Rate Monitoring', icon: 'heart' }
+      { route: 'heart-rate', label: 'Heart Rate Monitoring', icon: 'heart' },
+      { route: 'rppg-scanner', label: 'Touchless HR (Pulse Studio)', icon: 'heart' }
     ]
   },
   {

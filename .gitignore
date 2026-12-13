@@ -1,0 +1,24 @@
+# Dependencies & virtual environments
+node_modules/
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Temporary & OS files
+.DS_Store
+Thumbs.db
+*.log
+tmp/
+.cache/
+.tmp/

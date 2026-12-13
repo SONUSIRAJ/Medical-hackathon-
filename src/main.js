@@ -10,6 +10,7 @@ import { renderSymptomsHistoryPage, bindSymptomsHistoryPage } from './pages/Symp
 import { renderEarlyRiskReviewPage, bindEarlyRiskReviewPage } from './pages/EarlyRiskReviewPage.js';
 import { renderClinicalReviewPage, bindClinicalReviewPage } from './pages/ClinicalReviewPage.js';
 import { renderHeartRatePage, bindHeartRatePage, cleanupHeartRatePage } from './pages/HeartRatePage.js';
+import { renderTouchlessScannerPage, bindTouchlessScannerPage, cleanupTouchlessScannerPage } from './rppg/heartbeat/TouchlessScannerPage.js';
 import { renderPrescriptionScannerPage, bindPrescriptionScannerPage } from './pages/PrescriptionScannerPage.js';
 import { renderPrescriptionSummaryPage, bindPrescriptionSummaryPage } from './pages/PrescriptionSummaryPage.js';
 import { renderLabReportsPage, bindLabReportsPage } from './pages/LabReportsPage.js';
@@ -29,6 +30,7 @@ const ROUTES = {
   'early-risk': { title: 'Early Risk Review', section: 'Main Navigation', render: renderEarlyRiskReviewPage, bind: bindEarlyRiskReviewPage },
   'clinical-review': { title: 'Clinical Review', section: 'Main Navigation', render: renderClinicalReviewPage, bind: bindClinicalReviewPage },
   'heart-rate': { title: 'Heart Rate Monitoring', section: 'Main Navigation', render: renderHeartRatePage, bind: bindHeartRatePage, cleanup: cleanupHeartRatePage },
+  'rppg-scanner': { title: 'Touchless HR Scanner', section: 'Main Navigation', render: renderTouchlessScannerPage, bind: bindTouchlessScannerPage, cleanup: cleanupTouchlessScannerPage },
   'prescription-scanner': { title: 'Prescription Scanner', section: 'Healthcare Tools', render: renderPrescriptionScannerPage, bind: bindPrescriptionScannerPage },
   prescriptions: { title: 'Prescription Summary', section: 'Healthcare Tools', render: renderPrescriptionSummaryPage, bind: bindPrescriptionSummaryPage },
   'lab-reports': { title: 'Lab Reports', section: 'Healthcare Tools', render: renderLabReportsPage, bind: bindLabReportsPage },
