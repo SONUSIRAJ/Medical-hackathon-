@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@keyframes cardiac-beat {
+  0%, 100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  35% {
+    opacity: 0.85;
+    transform: scale(0.98);
+  }
+  52% {
+    opacity: 0.95;
+    transform: scale(1.07);
+  }
+}
+
+.animate-cardiac-beat {
+  animation-name: cardiac-beat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}

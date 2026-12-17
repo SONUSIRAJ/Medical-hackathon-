@@ -91,6 +91,10 @@ h1, h2, h3, h4, p, ul, ol {
   border: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -40,6 +40,7 @@ export function resampleUniformRgb(timestampsMs, rVals, gVals, bVals, rescanFlag
   const outB = new Float64Array(outLen);
   const outJumps = new Array(outLen).fill(false);
 
+  const useKernelDownsample = measuredFps > targetFs * 1.35;
   let srcIdx = 0;
   for (let i = 0; i < outLen; i += 1) {
     const t = tStart + i * dtMs;
@@ -47,6 +48,33 @@ export function resampleUniformRgb(timestampsMs, rVals, gVals, bVals, rescanFlag
 
     while (srcIdx < n - 2 && timestampsMs[srcIdx + 1] < t) {
       srcIdx += 1;
+    }
+
+    if (useKernelDownsample) {
+      // Triangular kernel anti-aliased downsampling across nearby frames (e.g. 60 Hz -> 30 Hz)
+      const halfSpan = dtMs;
+      let left = srcIdx;
+      while (left > 0 && t - timestampsMs[left - 1] < halfSpan) left -= 1;
+      let wSum = 0;
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let anyJump = false;
+      for (let j = left; j < n && timestampsMs[j] - t < halfSpan; j += 1) {
+        const w = Math.max(0.05, 1 - Math.abs(timestampsMs[j] - t) / halfSpan);
+        wSum += w;
+        rSum += rVals[j] * w;
+        gSum += gVals[j] * w;
+        bSum += bVals[j] * w;
+        if (rescanFlags[j]) anyJump = true;
+      }
+      if (wSum > 0) {
+        outR[i] = rSum / wSum;
+        outG[i] = gSum / wSum;
+        outB[i] = bSum / wSum;
+        outJumps[i] = anyJump;
+        continue;
+      }
     }
 
     const t0 = timestampsMs[srcIdx];
@@ -74,22 +102,25 @@ export function resampleUniformRgb(timestampsMs, rVals, gVals, bVals, rescanFlag
 }
 
 /**
- * Eliminates sudden DC step jumps caused by face re-detection or exposure shifts
- * (from heartbeat-master opencv.cpp `denoise`).
+ * Eliminates sudden DC step jumps caused by face re-detection, blinks, or exposure shifts
+ * (from heartbeat-master opencv.cpp `denoise`), in O(N) with optional abrupt step detection.
  */
-export function denoiseStepJumps(signal, jumps) {
+export function denoiseStepJumps(signal, jumps, maxRelStep = 0.032) {
   const n = signal.length;
   const out = new Float64Array(signal);
   if (n < 2) return out;
 
-  const limit = Math.min(n, jumps.length);
-  for (let i = 1; i < limit; i += 1) {
-    if (jumps[i]) {
-      const step = out[i] - out[i - 1];
-      for (let j = i; j < n; j += 1) {
-        out[j] -= step;
-      }
+  const limit = jumps ? jumps.length : 0;
+  let offset = 0;
+  for (let i = 1; i < n; i += 1) {
+    const prevAdj = out[i - 1];
+    const currAdj = out[i] - offset;
+    const isFlagged = i < limit && jumps[i];
+    const relStep = Math.abs(prevAdj) > 8 ? Math.abs(currAdj - prevAdj) / Math.abs(prevAdj) : 0;
+    if (isFlagged || relStep > maxRelStep) {
+      offset += currAdj - prevAdj;
     }
+    out[i] -= offset;
   }
   return out;
 }
@@ -222,7 +253,7 @@ function filtfiltBiquad(signal, coeffs) {
   const n = signal.length;
   if (n < 8) return new Float64Array(signal);
 
-  const pad = Math.min(n - 1, 24);
+  const pad = Math.min(n - 1, 36);
   const paddedLen = n + 2 * pad;
   const padded = new Float64Array(paddedLen);
 
@@ -312,5 +343,37 @@ export function zScoreNormalize(arr) {
   for (let i = 0; i < n; i += 1) {
     out[i] = (arr[i] - mean) / std;
   }
+  return out;
+}
+
+/**
+ * Catmull-Rom cubic spline upsampling for sub-frame HRV peak localization (e.g., 30 Hz -> 240 Hz).
+ */
+export function upsampleCubicCatmullRom(signal, factor = 8) {
+  const n = signal.length;
+  if (n < 4 || factor <= 1) return new Float64Array(signal);
+
+  const outLen = (n - 1) * factor + 1;
+  const out = new Float64Array(outLen);
+
+  for (let i = 0; i < n - 1; i += 1) {
+    const p0 = signal[Math.max(0, i - 1)];
+    const p1 = signal[i];
+    const p2 = signal[i + 1];
+    const p3 = signal[Math.min(n - 1, i + 2)];
+
+    for (let step = 0; step < factor; step += 1) {
+      const t = step / factor;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out[i * factor + step] =
+        0.5 *
+        (2 * p1 +
+          (-p0 + p2) * t +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    }
+  }
+  out[outLen - 1] = signal[n - 1];
   return out;
 }

@@ -1,7 +1,8 @@
 /**
  * Touchless Heart Rate (rPPG) Scanner Page
- * Embeds the exact Pulse Studio (Heart-Rate-Detection-master) MediaPipe + 5-Algorithm Ensemble
- * application inside an isolated same-origin frame, and wires live BPM saving into SUB ROSA.
+ * Embeds the Pulse Studio MediaPipe + Multi-ROI Ensemble (with sRGB linearization,
+ * YCbCr sub-patches, POS/CHROM/OMIT/LGI/JADE-ICA, Kalman tracking & optional ONNX WebGPU)
+ * inside a same-origin iframe, synced via postMessage with DOM fallback.
  */
 
 import { escapeHtml, renderTrendChartSvg, showToast } from '../../utils/dom.js';
@@ -9,12 +10,59 @@ import { renderSafetyBanner } from '../../components/SafetyBanner.js';
 import { apiClient } from '../../services/apiClient.js';
 
 let syncTimer = null;
+let messageHandler = null;
 let activeIframe = null;
+
+function renderHistorySectionInner(state) {
+  return `
+    <div class="card-header">
+      <h2 class="card-title">Saved SUB ROSA Pulse History &amp; Calibration</h2>
+    </div>
+    ${renderTrendChartSvg(state.rppgMeasurements)}
+    <div class="data-table-wrap" style="margin-block-start:var(--space-3);">
+      <table class="data-table">
+        <thead>
+          <tr><th>Time</th><th>rPPG BPM*</th><th>Quality</th><th>Mode</th><th>Ref</th></tr>
+        </thead>
+        <tbody>
+          ${(state.rppgMeasurements || [])
+            .slice(0, 6)
+            .map(
+              (m) => `<tr>
+                <td>${escapeHtml(m.timestamp)}</td>
+                <td><strong>${escapeHtml(m.bpm)}</strong></td>
+                <td>${escapeHtml(m.sqi)}</td>
+                <td>${escapeHtml(m.mode)}</td>
+                <td>${m.referenceBpm ? `${escapeHtml(m.referenceBpm)} BPM` : '—'}</td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+export function isPulseStudioMounted(root) {
+  const frame = root?.querySelector('#pulse-studio-frame');
+  return Boolean(frame && activeIframe && frame === activeIframe && frame.isConnected);
+}
+
+export function updateTouchlessScannerHistory(root, state) {
+  const historyEl = root?.querySelector('#hb-history-section');
+  if (historyEl) {
+    historyEl.innerHTML = renderHistorySectionInner(state);
+  }
+}
 
 export function cleanupTouchlessScannerPage() {
   if (syncTimer) {
     clearInterval(syncTimer);
     syncTimer = null;
+  }
+  if (messageHandler) {
+    window.removeEventListener('message', messageHandler);
+    messageHandler = null;
   }
   if (activeIframe) {
     try {
@@ -30,7 +78,7 @@ export function renderTouchlessScannerPage(state) {
   const latest = state.rppgMeasurements?.[0];
 
   return `
-    ${renderSafetyBanner('default', 'Pulse Studio Touchless rPPG: Runs 100% locally in your browser using MediaPipe 478-landmark multi-ROI tracking (Forehead + Left/Right Cheek) and POS/CHROM/JADE ICA/PCA/Green consensus. Video never leaves your device. Non-diagnostic estimate only.')}
+    ${renderSafetyBanner('default', 'Pulse Studio Touchless rPPG v2: Runs 100% locally in your browser using MediaPipe FaceLandmarker, sRGB-linearized YCbCr skin sub-patches, POS/CHROM/OMIT/LGI/JADE-ICA consensus, Kalman tracking, and optional ONNX WebGPU. Video never leaves your device. Non-diagnostic estimate only.')}
 
     <section class="surface-card" style="padding:var(--space-4);margin-block-end:var(--space-5);" aria-labelledby="hb-sync-heading">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;">
@@ -58,43 +106,19 @@ export function renderTouchlessScannerPage(state) {
       <iframe
         id="pulse-studio-frame"
         title="Pulse Studio Touchless Camera rPPG Monitor"
-        src="./src/rppg/heartbeat/pulse-studio/index.html?v=4"
+        src="./src/rppg/heartbeat/pulse-studio/index.html?v=9"
         allow="camera; microphone; fullscreen"
-        style="width:100%;height:880px;border:0;border-radius:var(--radius-md);background:#020617;display:block;">
+        style="width:100%;height:920px;border:0;border-radius:var(--radius-md);background:#020617;display:block;">
       </iframe>
     </section>
 
-    <section class="surface-card">
-      <div class="card-header">
-        <h2 class="card-title">Saved SUB ROSA Pulse History &amp; Calibration</h2>
-      </div>
-      ${renderTrendChartSvg(state.rppgMeasurements)}
-      <div class="data-table-wrap" style="margin-block-start:var(--space-3);">
-        <table class="data-table">
-          <thead>
-            <tr><th>Time</th><th>rPPG BPM*</th><th>Quality</th><th>Mode</th><th>Ref</th></tr>
-          </thead>
-          <tbody>
-            ${(state.rppgMeasurements || [])
-              .slice(0, 6)
-              .map(
-                (m) => `<tr>
-                  <td>${escapeHtml(m.timestamp)}</td>
-                  <td><strong>${escapeHtml(m.bpm)}</strong></td>
-                  <td>${escapeHtml(m.sqi)}</td>
-                  <td>${escapeHtml(m.mode)}</td>
-                  <td>${m.referenceBpm ? `${escapeHtml(m.referenceBpm)} BPM` : '—'}</td>
-                </tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
+    <section class="surface-card" id="hb-history-section">
+      ${renderHistorySectionInner(state)}
     </section>
   `;
 }
 
-function readPulseStudioTelemetry(iframe) {
+function readPulseStudioTelemetryFallback(iframe) {
   try {
     const doc = iframe?.contentDocument;
     if (!doc) return null;
@@ -133,23 +157,59 @@ export function bindTouchlessScannerPage(root, store) {
   activeIframe = iframe;
 
   let latestTelemetry = null;
+  let lastPostMessageAt = 0;
 
-  syncTimer = setInterval(() => {
-    const t = readPulseStudioTelemetry(iframe);
-    if (!t || t.bpm === null) return;
+  const applyTelemetry = (t) => {
+    if (!t || t.bpm === null || !Number.isFinite(t.bpm)) {
+      if (latestTelemetry !== null) {
+        latestTelemetry = null;
+        const latestSaved = store.getState().rppgMeasurements?.[0];
+        if (statusEl) {
+          statusEl.textContent = `Waiting for live BPM lock in Pulse Studio below... (Latest saved: ${latestSaved ? `${latestSaved.bpm} BPM*` : 'none'})`;
+        }
+        if (saveBtn) {
+          saveBtn.textContent = 'Save BPM to Dashboard';
+        }
+      }
+      return;
+    }
+
     latestTelemetry = t;
     if (statusEl) {
-      const sqiTxt = t.sqi !== null ? ` • SQI ${t.sqi}%` : '';
-      statusEl.textContent = `Live Pulse Studio Reading: ${t.bpm} BPM*${sqiTxt} (${t.method})`;
+      const sqiTxt = t.sqi !== null && t.sqi !== undefined ? ` • SQI ${t.sqi}%` : '';
+      const hrvTxt = t.hrvRmssdMs ? ` • RMSSD ${t.hrvRmssdMs} ms` : '';
+      statusEl.textContent = `Live Pulse Studio Reading: ${t.bpm} BPM*${sqiTxt}${hrvTxt} (${t.method || 'AUTO'})`;
     }
     if (saveBtn) {
       saveBtn.textContent = `Save ${t.bpm} BPM to Dashboard`;
     }
-  }, 500);
+  };
+
+  messageHandler = (event) => {
+    if (event.origin !== window.location.origin) return;
+    if (!iframe?.contentWindow || event.source !== iframe.contentWindow) return;
+    const data = event.data;
+    if (!data || data.type !== 'pulse-studio:telemetry') return;
+    lastPostMessageAt = Date.now();
+    applyTelemetry({
+      bpm: data.bpm,
+      sqi: data.sqi,
+      method: data.method || 'AUTO',
+      hrvRmssdMs: data.hrvRmssdMs ?? null
+    });
+  };
+  window.addEventListener('message', messageHandler);
+
+  // Fallback polling only when postMessage hasn't updated recently
+  syncTimer = setInterval(() => {
+    if (Date.now() - lastPostMessageAt < 1200) return;
+    const t = readPulseStudioTelemetryFallback(iframe);
+    if (t) applyTelemetry(t);
+  }, 600);
 
   root.querySelector('#hb-save-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const live = readPulseStudioTelemetry(iframe) || latestTelemetry;
+    const live = latestTelemetry || readPulseStudioTelemetryFallback(iframe);
     if (!live || !live.bpm) {
       showToast('Start a camera or video scan in Pulse Studio and wait ~5s for a BPM lock first.');
       return;
@@ -166,18 +226,20 @@ export function bindTouchlessScannerPage(root, store) {
       referenceBpm: refVal ? Number(refVal) : null
     };
 
-    cleanupTouchlessScannerPage();
-
-    if (store.getState().backendOnline) {
-      const res = await apiClient.logRppg(payload);
-      store.addRppgMeasurement(res.measurement);
-    } else {
-      store.addRppgMeasurement({
-        id: `hr-${Date.now()}`,
-        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-        ...payload
-      });
+    try {
+      if (store.getState().backendOnline) {
+        const res = await apiClient.logRppg(payload);
+        store.addRppgMeasurement(res.measurement);
+      } else {
+        store.addRppgMeasurement({
+          id: `hr-${Date.now()}`,
+          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          ...payload
+        });
+      }
+      showToast(`Saved ${payload.bpm} BPM* to Dashboard & Patient Log.`);
+    } catch (err) {
+      showToast(`Failed to save reading: ${err.message}`);
     }
-    showToast(`Saved ${payload.bpm} BPM* to Dashboard & Patient Log.`);
   });
 }

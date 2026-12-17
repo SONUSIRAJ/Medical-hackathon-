@@ -9,8 +9,13 @@ import { renderMedicalDocumentsPage, bindMedicalDocumentsPage } from './pages/Me
 import { renderSymptomsHistoryPage, bindSymptomsHistoryPage } from './pages/SymptomsHistoryPage.js';
 import { renderEarlyRiskReviewPage, bindEarlyRiskReviewPage } from './pages/EarlyRiskReviewPage.js';
 import { renderClinicalReviewPage, bindClinicalReviewPage } from './pages/ClinicalReviewPage.js';
-import { renderHeartRatePage, bindHeartRatePage, cleanupHeartRatePage } from './pages/HeartRatePage.js';
-import { renderTouchlessScannerPage, bindTouchlessScannerPage, cleanupTouchlessScannerPage } from './rppg/heartbeat/TouchlessScannerPage.js';
+import {
+  renderTouchlessScannerPage,
+  bindTouchlessScannerPage,
+  cleanupTouchlessScannerPage,
+  isPulseStudioMounted,
+  updateTouchlessScannerHistory
+} from './rppg/heartbeat/TouchlessScannerPage.js';
 import { renderPrescriptionScannerPage, bindPrescriptionScannerPage } from './pages/PrescriptionScannerPage.js';
 import { renderPrescriptionSummaryPage, bindPrescriptionSummaryPage } from './pages/PrescriptionSummaryPage.js';
 import { renderLabReportsPage, bindLabReportsPage } from './pages/LabReportsPage.js';
@@ -29,8 +34,7 @@ const ROUTES = {
   symptoms: { title: 'Symptoms & History', section: 'Main Navigation', render: renderSymptomsHistoryPage, bind: bindSymptomsHistoryPage },
   'early-risk': { title: 'Early Risk Review', section: 'Main Navigation', render: renderEarlyRiskReviewPage, bind: bindEarlyRiskReviewPage },
   'clinical-review': { title: 'Clinical Review', section: 'Main Navigation', render: renderClinicalReviewPage, bind: bindClinicalReviewPage },
-  'heart-rate': { title: 'Heart Rate Monitoring', section: 'Main Navigation', render: renderHeartRatePage, bind: bindHeartRatePage, cleanup: cleanupHeartRatePage },
-  'rppg-scanner': { title: 'Touchless HR Scanner', section: 'Main Navigation', render: renderTouchlessScannerPage, bind: bindTouchlessScannerPage, cleanup: cleanupTouchlessScannerPage },
+  'rppg-scanner': { title: 'Touchless HR (Pulse Studio)', section: 'Main Navigation', render: renderTouchlessScannerPage, bind: bindTouchlessScannerPage, cleanup: cleanupTouchlessScannerPage },
   'prescription-scanner': { title: 'Prescription Scanner', section: 'Healthcare Tools', render: renderPrescriptionScannerPage, bind: bindPrescriptionScannerPage },
   prescriptions: { title: 'Prescription Summary', section: 'Healthcare Tools', render: renderPrescriptionSummaryPage, bind: bindPrescriptionSummaryPage },
   'lab-reports': { title: 'Lab Reports', section: 'Healthcare Tools', render: renderLabReportsPage, bind: bindLabReportsPage },
@@ -46,6 +50,7 @@ let lastRoute = null;
 
 function getRouteKey() {
   const hash = window.location.hash.replace(/^#\/?/, '').trim();
+  if (hash === 'heart-rate') return 'rppg-scanner';
   return ROUTES[hash] ? hash : 'overview';
 }
 
@@ -65,10 +70,10 @@ function renderApp() {
   const routeKey = getRouteKey();
   const routeMeta = ROUTES[routeKey];
 
-  if (lastRoute && lastRoute !== routeKey && ROUTES[lastRoute]?.cleanup) {
+  const isSameRoute = lastRoute === routeKey;
+  if (lastRoute && !isSameRoute && ROUTES[lastRoute]?.cleanup) {
     ROUTES[lastRoute].cleanup();
   }
-  lastRoute = routeKey;
 
   const shell = document.getElementById('app-shell');
   shell?.classList.toggle('is-collapsed', Boolean(state.sidebarCollapsed));
@@ -84,6 +89,15 @@ function renderApp() {
 
   const pageRoot = document.getElementById('page-root');
   if (pageRoot) {
+    if (isSameRoute && routeKey === 'rppg-scanner' && isPulseStudioMounted(pageRoot)) {
+      lastRoute = routeKey;
+      updateTouchlessScannerHistory(pageRoot, state);
+      return;
+    }
+    if (isSameRoute && ROUTES[routeKey]?.cleanup) {
+      ROUTES[routeKey].cleanup();
+    }
+    lastRoute = routeKey;
     try {
       pageRoot.innerHTML = routeMeta.render(state);
       if (routeMeta.bind) {
