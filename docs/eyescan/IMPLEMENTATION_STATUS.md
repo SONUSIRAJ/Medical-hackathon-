@@ -1,7 +1,7 @@
 # EyeScan — implementation status
 
 **Branch:** `feature/eyescan` (created from `origin/PranavV1` at `257afec`; `main` and `PranavV1` untouched)
-**Last updated:** 19 December 2026
+**Last updated:** 19 December 2026 (Milestone 3)
 
 This is the living status file for the AI EyeScan module. It records what has actually been done, what has been measured, and what is still pending. A milestone is only marked complete when its outcome holds — not when files merely exist.
 
@@ -22,9 +22,9 @@ This is the living status file for the AI EyeScan module. It records what has ac
 |---|---|---|
 | 0 — Repository audit & integration plan | **Done** (approved 19 Dec) | Report delivered; approved with the decisions above |
 | 1 — Dataset registry, acquisition/licence docs, manifest structure, validation tools | **Done** (approved 19 Dec; "Approve M1, start Milestone 2") | Files created; tests run; no data downloaded |
-| 2 — Image preprocessing & quality pipeline | **Done (this milestone)** | OpenCV/Pillow/NumPy package under `backend/app/services/eyescan/preprocessing/`; 36 new tests; no existing backend/frontend file changed |
-| 3 — Five-class DR baseline model | Not started | Needs datasets obtained; MPS for small runs, cloud GPU for full training |
-| 4 — Model evaluation | Not started | No metrics exist yet |
+| 2 — Image preprocessing & quality pipeline | **Done** (approved 19 Dec; "Approve M2, start Milestone 3") | OpenCV/Pillow/NumPy package under `backend/app/services/eyescan/preprocessing/`; 36 new tests; no existing backend/frontend file changed |
+| 3 — Five-class DR baseline model | **Code done (this milestone); real training blocked on dataset access** | `ml/eyescan/training/` + `ml/eyescan/evaluation/`: splits, dataset, EfficientNet-B0, losses, train/evaluate/export CLIs; verified with 23 unit/smoke tests on synthetic fixtures only — no dataset obtained, no real metrics |
+| 4 — Model evaluation | **Code done; reports pending data** | Metrics/calibration/report library tested; `MODEL_EVALUATION_REPORT.md` states no metrics exist yet |
 | 5 — Explainability (Grad-CAM) & uncertainty | Not started | |
 | 6 — Backend integration (FastAPI routes, SQLite tables) | Not started | Reuse `get_current_user`, `check_patient_access`, `require_clinician`, `log_audit`, upload patterns |
 | 7 — Frontend integration (vanilla ES-module pages) | Not started | |
@@ -86,17 +86,46 @@ This is the living status file for the AI EyeScan module. It records what has ac
 - Thresholds are calibrated against synthetic test fixtures only (honest note in `IMAGE_PREPROCESSING.md`); review on real fundus images when datasets arrive.
 - Quality is heuristic (Phase 4 optional learned quality classifier is not built — it needs labelled quality data, which is not invented).
 
+## Milestone 3 — what was done
+
+### Files created
+- `ml/__init__.py`, `ml/eyescan/__init__.py`, `ml/eyescan/training/__init__.py` — package markers so training/evaluation can be imported as `ml.eyescan.*` from the repo root
+- `ml/eyescan/training/inspect_dataset.py` — manifest summary CLI (counts by dataset/partition/label; JSON option)
+- `ml/eyescan/training/splits.py` — deterministic patient-grouped, label-stratified train/val split builder + CLI; preserves official test/val partitions; writes the split CSV
+- `ml/eyescan/training/dataset.py` — `ManifestRetinalDataset` (reads manifest rows, Milestone 2 preprocessing, ImageNet-normalised tensors, seeded deterministic augmentation for train only); `rows_for_split`
+- `ml/eyescan/training/models.py` — `build_model` (EfficientNet-B0 baseline, ResNet-50 optional), `select_device` (auto: cuda → mps → cpu), parameter count, checkpoint save/load
+- `ml/eyescan/training/losses.py` — inverse-frequency class weights, weighted cross-entropy, focal loss
+- `ml/eyescan/training/train_dr.py` — reproducible training CLI: seeds, config.json (versions, args, preprocessing hash, class weights), per-epoch history, early stopping on validation macro-F1, best checkpoint + best metrics
+- `ml/eyescan/training/evaluate.py` — evaluation CLI: metrics + bootstrap CIs, calibration, confusion-matrix figure, failure cases, JSON + Markdown report
+- `ml/eyescan/training/export_model.py` — copies checkpoint + model card into git-ignored `ml/eyescan/models/diabetic_retinopathy/<version>/`
+- `ml/eyescan/evaluation/__init__.py`
+- `ml/eyescan/evaluation/metrics.py` — accuracy, macro/weighted precision/recall/F1, per-class metrics, confusion matrix, sensitivity/specificity, referable-DR block, macro/per-class AUROC, quadratic weighted kappa, bootstrap confidence intervals
+- `ml/eyescan/evaluation/calibration.py` — ECE, Brier score, reliability curve, temperature scaling fit/apply
+- `ml/eyescan/evaluation/confusion_matrix.py` — confusion-matrix Markdown table and PNG figure writer
+- `ml/eyescan/evaluation/evaluation_report.py` — JSON + Markdown report writer with provenance, per-class table, confusion matrix, calibration, failure cases, limitations
+- `tests/test_eyescan_training_eval.py` — 23 tests (splits, dataset, model forward, losses, metrics, calibration, report, tiny CPU train→evaluate→export smoke test)
+- `docs/eyescan/MODEL_TRAINING_GUIDE.md` — baseline recipe, commands, MPS vs cloud GPU, reproducibility rules
+- `docs/eyescan/MODEL_EVALUATION_REPORT.md` — evaluation protocol + honest status: **no metrics exist yet**
+
+### Files modified
+- `docs/eyescan/IMPLEMENTATION_STATUS.md` — this update
+
+### Notes
+- No existing backend/frontend file, router, SQLite schema or runtime requirement was changed; training-only libraries (torch, torchvision, scikit-learn, pandas, matplotlib, tqdm) were installed only in the temporary test venv; `ml/eyescan/requirements-ml.txt` already lists them.
+- **No dataset downloaded and no real model trained** — blocked on APTOS/IDRiD access (Kaggle account + rules + API token via secure card; IEEE DataPort for IDRiD). No metrics were invented or copied.
+- Smoke runs used tiny synthetic fixtures on CPU with `--no-pretrained` (no network download of weights).
+
 ## Test run results
 
 Recorded on the `feature/eyescan` working tree (Python 3.12, fresh venv with `requirements.txt`; run with `PYTHONDONTWRITEBYTECODE=1`):
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s tests -p "test_*.py"` | **115 tests — OK (skipped=3)** — 65 original + 14 dataset-tool + 36 preprocessing tests (Milestone 2) |
+| `python -m unittest discover -s tests -p "test_*.py"` | **138 tests — OK (skipped=3)** — 65 original + 14 dataset-tool + 36 preprocessing + 23 training/evaluation tests (Milestone 3) |
 | `node --test tests/test_frontend_modules.mjs` | 6/6 pass (unchanged) |
 
 Baseline before the EyeScan work (same environment without opencv/rapidfuzz): 65 tests → 59 pass / 1 fail / 2 error / 3 skipped. Those 3 were pre-existing optional-dependency failures, fixed in Milestone 1 via `requirements.txt` with no unrelated functionality changed.
 
 ## Next step
 
-Milestone 3: the five-class DR baseline model and evaluation (needs APTOS 2019 / IDRiD data obtained after creator approval and a Kaggle token via the secure card; local small experiments use Apple MPS; a cloud GPU is recommended for full training). Alternatively, once Kaggle access is provided, obtain APTOS 2019 / IDRiD, run `build_manifest.py` + `validate_dataset.py`, and re-check the Milestone 2 thresholds on real images.
+The training/evaluation pipeline is ready. To get real results: provide Kaggle access for APTOS 2019 (rules accepted + API token via secure card) and download IDRiD from IEEE DataPort → build and validate the manifest → build splits → train the baseline (local Apple MPS for a small run; cloud GPU for full training) → evaluate and fill `MODEL_EVALUATION_REPORT.md`. Alternatively Milestone 5 (Grad-CAM + uncertainty code) can be built before data arrives.
