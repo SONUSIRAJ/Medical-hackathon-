@@ -11,12 +11,14 @@ websockets>=12.0
 pypdf>=4.0.0
 qdrant-client>=1.9.0
 
-# ── Prescription Scanner Module ───────────────────────────────────────────
-# Install with: .venv/bin/pip install opencv-python-headless rapidfuzz paddleocr paddlepaddle
-# These are listed as optional because the server starts and all other
-# features work without them; scanner endpoints degrade gracefully.
-# opencv-python-headless>=4.9.0  # uncomment to install
-# rapidfuzz>=3.9.0               # uncomment to install
+# ── Image processing (prescription scanner tests + EyeScan preprocessing) ──
+opencv-python-headless>=4.9.0
+rapidfuzz>=3.9.0
+
+# ── Prescription Scanner Module (optional OCR extras) ─────────────────────
+# Install with: .venv/bin/pip install paddleocr paddlepaddle
+# The server starts and all other features work without these; scanner
+# endpoints degrade gracefully when OCR extras are absent.
 # paddleocr>=2.9.0               # uncomment to install (Apache-2.0)
 # paddlepaddle>=2.6.0            # uncomment to install (Apache-2.0)
 # Optional handwriting recognition (downloads ~400 MB TrOCR model on first use):

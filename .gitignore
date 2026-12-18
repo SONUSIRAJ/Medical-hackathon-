@@ -22,3 +22,11 @@ Thumbs.db
 tmp/
 .cache/
 .tmp/
+
+# EyeScan research: never commit datasets, processed images or model weights
+ml/eyescan/datasets/raw/
+ml/eyescan/datasets/processed/
+ml/eyescan/models/
+*.pt
+*.pth
+*.onnx

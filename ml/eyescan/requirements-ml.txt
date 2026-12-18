@@ -1,0 +1,16 @@
+# EyeScan research / training dependencies — NOT part of the backend runtime.
+# Install into a separate environment or the same venv, e.g.:
+#   pip install -r ml/eyescan/requirements-ml.txt
+#
+# Apple Silicon (local MPS experiments): the default PyPI torch wheel includes MPS.
+# Cloud GPU (full training): install the CUDA build of torch/torchvision for the
+# instance's CUDA version, e.g. from https://pytorch.org/get-started/locally/
+torch>=2.2.0
+torchvision>=0.17.0
+opencv-python-headless>=4.9.0
+numpy>=1.26.0
+scikit-learn>=1.4.0
+pandas>=2.0.0
+matplotlib>=3.8.0
+tqdm>=4.66.0
+kaggle>=1.6.0
