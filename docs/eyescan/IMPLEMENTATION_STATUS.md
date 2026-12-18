@@ -21,8 +21,8 @@ This is the living status file for the AI EyeScan module. It records what has ac
 | Milestone | Status | Notes |
 |---|---|---|
 | 0 — Repository audit & integration plan | **Done** (approved 19 Dec) | Report delivered; approved with the decisions above |
-| 1 — Dataset registry, acquisition/licence docs, manifest structure, validation tools | **In progress (this milestone)** | Files created; tests run; no data downloaded |
-| 2 — Image preprocessing & quality pipeline | Not started | Milestone 1 files must not touch `backend/` or `src/` |
+| 1 — Dataset registry, acquisition/licence docs, manifest structure, validation tools | **Done** (approved 19 Dec; "Approve M1, start Milestone 2") | Files created; tests run; no data downloaded |
+| 2 — Image preprocessing & quality pipeline | **Done (this milestone)** | OpenCV/Pillow/NumPy package under `backend/app/services/eyescan/preprocessing/`; 36 new tests; no existing backend/frontend file changed |
 | 3 — Five-class DR baseline model | Not started | Needs datasets obtained; MPS for small runs, cloud GPU for full training |
 | 4 — Model evaluation | Not started | No metrics exist yet |
 | 5 — Explainability (Grad-CAM) & uncertainty | Not started | |
@@ -63,17 +63,40 @@ This is the living status file for the AI EyeScan module. It records what has ac
 - No model training, no backend routes, no frontend pages, no SQLite schema changes.
 - No change to `main` or `PranavV1`.
 
+## Milestone 2 — what was done
+
+### Files created
+- `backend/app/services/eyescan/__init__.py` — empty package marker (router comes in Milestone 6)
+- `backend/app/services/eyescan/preprocessing/__init__.py` — public exports
+- `backend/app/services/eyescan/preprocessing/config.py` — `PreprocessingConfig` with version `1.0.0`, thresholds, `config_hash()`, `enhanced()` preset
+- `backend/app/services/eyescan/preprocessing/image_loader.py` — validated loading (bytes/path), typed `ImageLoadError` codes, EXIF orientation, RGBA/gray → RGB, 25 MB / format / 64 px gates
+- `backend/app/services/eyescan/preprocessing/retinal_crop.py` — retinal-region detection (threshold, morphology, largest component, filled mask, bbox, area fraction, circularity, centre offset, `found=False` reason)
+- `backend/app/services/eyescan/preprocessing/enhancement.py` — optional CLAHE and illumination normalisation (off by default)
+- `backend/app/services/eyescan/preprocessing/image_quality.py` — 10 heuristic checks → `GOOD_QUALITY` / `RECAPTURE_REQUIRED` / `UNGRADABLE` with per-check values, thresholds, messages and reasons
+- `backend/app/services/eyescan/preprocessing/transforms.py` — resize, pad-to-square, crop_square, float and ImageNet normalisation (NumPy/OpenCV)
+- `backend/app/services/eyescan/preprocessing/pipeline.py` — `preprocess_image` orchestration, `PreprocessingResult` (`proceed_to_model` only for GOOD_QUALITY, config version/hash, step trace, JSON summary), comparison-visualisation writer
+- `tests/test_eyescan_preprocessing.py` — 36 unit tests (loader edge cases, crop detection, quality outcomes, enhancement, transforms, pipeline determinism/visualisation)
+- `docs/eyescan/IMAGE_PREPROCESSING.md` — pipeline, thresholds, version tracking, tests, limitations
+
+### Files modified
+- `docs/eyescan/IMPLEMENTATION_STATUS.md` — this status update
+
+### Notes
+- No change to `backend/app/main.py`, routers, SQLite schema, frontend or existing services; no new dependency (OpenCV/NumPy/Pillow already required since Milestone 1); no dataset downloaded; no model training.
+- Thresholds are calibrated against synthetic test fixtures only (honest note in `IMAGE_PREPROCESSING.md`); review on real fundus images when datasets arrive.
+- Quality is heuristic (Phase 4 optional learned quality classifier is not built — it needs labelled quality data, which is not invented).
+
 ## Test run results
 
 Recorded on the `feature/eyescan` working tree (Python 3.12, fresh venv with `requirements.txt`; run with `PYTHONDONTWRITEBYTECODE=1`):
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s tests -p "test_*.py"` | **79 tests — OK (skipped=3)** — includes the 65 original tests and 14 new EyeScan dataset-tool tests |
+| `python -m unittest discover -s tests -p "test_*.py"` | **115 tests — OK (skipped=3)** — 65 original + 14 dataset-tool + 36 preprocessing tests (Milestone 2) |
 | `node --test tests/test_frontend_modules.mjs` | 6/6 pass (unchanged) |
 
-Baseline before this milestone (same environment without opencv/rapidfuzz): 65 tests → 59 pass / 1 fail / 2 error / 3 skipped. Stated failures were pre-existing optional-dependency failures; no unrelated functionality was changed.
+Baseline before the EyeScan work (same environment without opencv/rapidfuzz): 65 tests → 59 pass / 1 fail / 2 error / 3 skipped. Those 3 were pre-existing optional-dependency failures, fixed in Milestone 1 via `requirements.txt` with no unrelated functionality changed.
 
-## Next step (after creator approves closing Milestone 1)
+## Next step
 
-Milestone 2: OpenCV preprocessing and image-quality pipeline (in `backend/app/services/eyescan/preprocessing/`), or — once the creator provides Kaggle access and approves downloading — obtain APTOS 2019 and IDRiD, build the manifest and run `validate_dataset.py`.
+Milestone 3: the five-class DR baseline model and evaluation (needs APTOS 2019 / IDRiD data obtained after creator approval and a Kaggle token via the secure card; local small experiments use Apple MPS; a cloud GPU is recommended for full training). Alternatively, once Kaggle access is provided, obtain APTOS 2019 / IDRiD, run `build_manifest.py` + `validate_dataset.py`, and re-check the Milestone 2 thresholds on real images.
