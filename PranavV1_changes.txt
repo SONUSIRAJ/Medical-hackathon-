@@ -1,0 +1,217 @@
+================================================================================
+SUB ROSA — Modification Log & Commit Reference
+Branch: PranavV1
+Base Commit (GitHub untouched state): 1d0fd95 (Add files via upload)
+Recorded: 2026-12-17
+================================================================================
+
+--------------------------------------------------------------------------------
+1. READY-TO-USE GIT COMMIT TITLE & DESCRIPTION (FOR PRANAVV1 BRANCH)
+--------------------------------------------------------------------------------
+Commit Title:
+Major rPPG Pulse Studio v2 upgrade, single Touchless HR navigation, unified single README, and mobile LAN HTTPS
+
+Commit Description:
+Main Highlights:
+1. Biggest rPPG Upgrade (Pulse Studio v2):
+   - Rebuilt touchless heart-rate engine with sRGB gamma linearization (plus dim-light fallback), YCbCr skin segmentation, Cauchy/Tukey sub-patch filtering, scanline ROI rasterization, and temporal landmark smoothing.
+   - Added OMIT & LGI motion-resistant algorithms alongside bandpassed POS, sliding CHROM, bandpassed JADE ICA, PCA, and Green, plus 6s Welch PSD consensus, sub-harmonic 2x guard, 240 Hz cubic-spline 60s HRV, and an over-damped Huber-gated Kalman tracker to stop BPM fluctuation.
+   - Added optional client-side ONNX (WebGPU/WASM) neural rPPG support, physical webcam priority over Camo/virtual/IR cameras with grey-placeholder detection, and MediaPipe WASM 1.4.0 fixes.
+   - Enabled 0.0.0.0 + local HTTPS (ports 8123 & 5173) with /api & /ws Vite proxy and LAN CORS for mobile browser testing.
+2. Single Heart-Rate Entry Point:
+   - Removed the duplicate Heart Rate Monitoring sidebar button, legacy HeartRatePage.js, RppgCameraController, and legacy .rppg-* CSS, keeping only Touchless HR (Pulse Studio) and redirecting old #/heart-rate links to #/rppg-scanner.
+3. Single README File:
+   - Removed duplicate README-2.md so the repository keeps a single clean README.md.
+
+Verification:
+- 16/16 Node unit tests (test_rppg_heartbeat.mjs + test_frontend_modules.mjs) and 6/6 backend API tests (test_backend_api.py) passing.
+
+--------------------------------------------------------------------------------
+2. PLAIN-ENGLISH FEATURE SUMMARY
+--------------------------------------------------------------------------------
+
+[TOP 3 HEADLINE CHANGES]
+- Major rPPG Upgrade (Pulse Studio v2): Upgraded face tracking, skin sampling, all 7 pulse algorithms, BPM stability/accuracy, HRV precision, optional ONNX WebGPU support, webcam auto-selection, and mobile Wi-Fi HTTPS access.
+- Single Heart-Rate Button: Removed the extra Heart Rate Monitoring button/page so only Touchless HR (Pulse Studio) appears in the navigation and dashboard.
+- Single README: Removed duplicate README-2.md so only README.md remains in the repo.
+
+[FEATURES ADDED]
+1. Smart Webcam Picker & Grey-Screen Detector
+   - Automatically picks your built-in physical RGB webcam instead of virtual/phone cameras (like Camo) or Windows Hello IR cameras.
+   - Detects when an active camera outputs a flat grey placeholder or dark/covered image and displays a warning banner with a 1-click Switch button.
+2. Newer Motion-Resistant Heart-Rate Algorithms (OMIT & LGI)
+   - Added OMIT (QR subspace projection) and LGI (unit-sphere Local Group Invariance) alongside POS, CHROM, JADE ICA, PCA, and Green.
+3. Optional Browser Neural rPPG Model Loader (.onnx / WebGPU)
+   - Added Load ONNX button and NeuralRppgRunner powered by onnxruntime-web/webgpu (with WASM fallback) for local EfficientPhys/PhysNet inference.
+4. High-Resolution 240 Hz HRV & 60s Rolling Buffer
+   - Added cubic Catmull-Rom upsampling (30 Hz -> 240 Hz) and a 60-second ROI history buffer for RMSSD, SDNN, and Mean IBI calculation.
+5. Local Wi-Fi / Mobile Phone HTTPS Mode
+   - Configured 0.0.0.0 LAN binding on both backend (port 8123) and Vite Pulse Studio dev server (port 5173) with HTTPS, /api + WebSocket proxy, and LAN CORS origins (including 192.168.0.100) so mobile getUserMedia camera access works.
+6. Editable Pulse Studio v2 Source & Local Python Backend Extraction
+   - Added editable React/Vite/Tailwind source project under src/rppg/heartbeat/studio/ with HiDPI BVP waveform & Welch spectrum charts.
+   - Extracted the Python FastAPI backend into backend/ (previously only stored inside backend_github_upload.zip in commit 1d0fd95).
+
+[FEATURES REMOVED]
+1. Duplicate "Heart Rate Monitoring" Page & Sidebar Entry
+   - Deleted src/pages/HeartRatePage.js, src/rppg/cameraController.js, the Heart Rate Monitoring nav item in src/components/Sidebar.js, and legacy .rppg-* CSS in src/styles/components.css.
+   - Any old #/heart-rate URL redirects cleanly to #/rppg-scanner (Touchless HR (Pulse Studio)).
+2. Duplicate Documentation File
+   - Deleted README-2.md so only README.md remains.
+3. Legacy Pulse Studio Build & MediaPipe 0.10.22 WASM Assets
+   - Deleted old hashed JS/CSS/worker assets and old pulse-studio/wasm/* files that caused LinkError mismatches.
+
+[BUGS FIXED]
+1. Fixed MediaPipe "Model Error" (WebAssembly LinkError import #234 "sd")
+   - Versioned WASM directory to wasm-1.4.0 and disabled stale .wasm/.task dev caching in backend/app/main.py.
+2. Fixed Grey/Disconnected Camera & Model Teardown Bug
+   - Fixed CameraFeed.jsx useEffect dependency loop that destroyed and reloaded FaceLandmarker whenever selectedDeviceId changed.
+3. Fixed Half-Heart-Rate Lock-On (~45 BPM instead of ~90 BPM)
+   - Fixed fft.js harmonic comb scoring where 0.70-0.90 Hz respiratory/posture sway could steal harmonic bonus from real 84-108 BPM heart rates.
+4. Fixed Forehead & Cheek Waveforms Cancelling Out
+   - Fixed alignPolarityWithGreen in algorithms.js (was comparing against raw ~160 DC green instead of 0.7-3.5 Hz bandpassed cardiac green AC) and added phase alignment inside fuseMultiRoiSignal.
+5. Fixed Camera Interruptions & Save Errors
+   - Preserved mounted TouchlessScannerPage iframe during app state updates and wrapped dashboard BPM logging in try/catch error handling.
+
+[FEATURES OPTIMIZED (ACCURACY, STABILITY & SPEED)]
+1. Steadier BPM Readout (Stopped Rapid Fluctuation)
+   - Replaced oscillatory 2-state [bpm, velocity] Kalman filter with an over-damped 1-state SQI-adaptive Kalman filter, Huber transient spike damping, sustained-shift detection (>= 3 updates), ±0.65 BPM display hysteresis, and Auto Ensemble weighting that suppresses brightness-only motion artifacts.
+2. Cleaner Facial Skin Extraction & Light Normalization
+   - Added IEC sRGB gamma linearization (with low-Blue dim-room fallback), smooth YCbCr skin blending, continuous Tukey/Cauchy sub-patch weights (stopping flickering shadow borders), inset forehead/cheek polygons away from hair/eyebrows, and speed-adaptive temporal landmark smoothing.
+   - Added automatic abrupt step-jump & blink healing (denoiseStepJumps maxRelStep = 0.032, motionScore > 0.028).
+3. Faster, Smoother Webcam Pipeline
+   - Replaced slow per-pixel pointInPolygon checks with horizontal scanline span rasterization, set primary webcam constraints to native 640x480 @ 30 FPS (avoiding dark 60 FPS compressed modes), and prioritized browser requestVideoFrameCallback.
+
+--------------------------------------------------------------------------------
+3. EXACT FILE-BY-FILE INVENTORY (IGNORED: .venv, node_modules, __pycache__, runtime_data)
+--------------------------------------------------------------------------------
+
+=== A. MODIFIED TRACKED FILES (18 FILES) ===
+
+1. scripts/dev.sh
+   - Line 81: Changed uvicorn `--host 127.0.0.1` to `--host 0.0.0.0`.
+
+2. src/components/Sidebar.js
+   - Updated `NAV_GROUPS`: removed duplicate `'heart-rate'` item, leaving `'rppg-scanner'` (`Touchless HR (Pulse Studio)`).
+
+3. src/main.js
+   - Removed `HeartRatePage.js` imports and `ROUTES['heart-rate']`.
+   - Added `#/heart-rate` -> `rppg-scanner` redirect inside `getRouteKey()`.
+   - Updated `renderApp()` using `isPulseStudioMounted()` and `updateTouchlessScannerHistory()` so the iframe stays alive on re-render.
+
+4. src/pages/DashboardPage.js
+   - Updated `renderDashboardPage()` action links (`#/heart-rate` -> `#/rppg-scanner`, button label `Check Pulse (Pulse Studio)`).
+
+5. src/styles/base.css
+   - Added `[hidden] { display: none !important; }`.
+
+6. src/styles/components.css
+   - Removed legacy `.rppg-stage`, `.rppg-video`, `.rppg-roi-guide`, `.rppg-roi-box`, `.rppg-forehead-zone`, and `.rppg-waveform-canvas` rules.
+
+7. src/rppg/signalProcessor.js
+   - Added `getForeheadRoiRect()`, `extractForeheadRoiRgbAndLuma()`, `weightedMedian()`, and `estimateCameraPulse()` (30 Hz resampling + POS/CHROM/Green consensus); kept `extractForeheadRoiGreenAndLuma()`.
+
+8. src/rppg/heartbeat/TouchlessScannerPage.js
+   - Added `renderHistorySectionInner()`, `isPulseStudioMounted()`, `updateTouchlessScannerHistory()`.
+   - Updated `cleanupTouchlessScannerPage()` (removes `messageHandler`) and `bindTouchlessScannerPage()` (`postMessage` listener + `readPulseStudioTelemetryFallback()` + save `try/catch`).
+   - Updated `renderTouchlessScannerPage()` iframe URL to `./src/rppg/heartbeat/pulse-studio/index.html?v=9` (height `920px`).
+
+9. src/rppg/heartbeat/roiExtractor.js
+   - Added `SRGB_TO_LINEAR_LUT`, `srgbToLinear255()`, `isYCbCrSkin()`, `medianOf()`, `shrinkPolygon()`, `getRowFillSpans()`, `computeFaceRoiBounds()`.
+   - Updated `samplePolygonRgb()` (scanline fill, stride=1, sRGB linear + YCbCr blending, continuous Cauchy/Tukey 3x2 patch weighting) and `extractRoisFromLandmarks()` (tight bbox support + inset forehead 0.85 / cheeks 0.88).
+
+10. src/rppg/heartbeat/filters.js
+    - Added 60 Hz -> 30 Hz triangular kernel anti-aliased downsampling in `resampleUniformRgb()`.
+    - Rewrote `denoiseStepJumps()` in O(N) with automatic abrupt relative step compensation (`maxRelStep = 0.032`).
+    - Increased `filtfiltBiquad()` mirror padding (`24 -> 36`) and added `upsampleCubicCatmullRom()`.
+
+11. src/rppg/heartbeat/fft.js
+    - Added `computeWelchPowerSpectrum()`, `scorePowerSpectrum()`, and `fuseCardiacSpectra()`.
+    - Fixed `analyzeCardiacSpectrum()` sub-harmonic comb bias (`>= 0.9 Hz` fundamental check) and added >108 BPM `2x` harmonic recovery + tighter `priorBpm` refinement.
+
+12. src/rppg/heartbeat/algorithms.js
+    - Added `clamp()`, `makeHammingWeights()`, `normalizeWolaBuffer()`, `computeGreenAcReference()`, `alignPolarityWithGreenAc()`, `finalizeBvpSignal()`, `normalizeAndBandpassRgb()`.
+    - Added `extractOmitBvp()` and `extractLgiBvp()`.
+    - Fixed `extractPosBvp()`, `extractChromBvp()`, `extractJadeIcaBvp()`, `extractPcaBvp()`, and `selectBestComponent()` to use bandpassed channels, Hamming WOLA normalization, clamped gains, and bandpassed green AC polarity alignment.
+
+13. src/rppg/heartbeat/hrv.js
+    - Updated `extractHrvMetrics()` to upsample filtered BVP waveforms to `240 Hz` using `upsampleCubicCatmullRom()` prior to parabolic peak detection and IBI filtering.
+
+14. src/rppg/heartbeat/rppgEngine.js
+    - Replaced 2-state velocity Kalman with 1-state SQI-adaptive Huber-gated `KalmanBpmTracker` + sustained-shift detection (`>= 3` consistent ticks) and `displayedBpm` hysteresis (`±0.65 BPM`).
+    - Updated `RppgEngine` (`pushFrame`, `computeRoiAnalysis`, `fuseMultiRoiSignal`, `computeLongWindowHrv`, `computeMetrics`, `setNeuralEstimate`, `emptyMetrics`) with 11s spectral buffer + 60s HRV buffer, `skinRatio` weighting, dim-Blue quantization blending, motion-spike jump flags, and multi-method PSD consensus.
+
+15. src/rppg/heartbeat/pulse-studio/index.html
+    - Updated built script/CSS asset tags to `./assets/index-C7GNEl6b.js` and `./assets/index-Bftqbf8J.css`.
+
+16. tests/test_backend_api.py
+    - Added `test_lan_cors_origins_allowed()` for `192.168.0.100` HTTP/HTTPS preflight checks; strengthened `test_rppg_measurement_logging_regression()`.
+
+17. tests/test_frontend_modules.mjs
+    - Added `estimateCameraPulse` tests for 60 Hz, 18 Hz, and flat-signal rejection.
+
+18. tests/test_rppg_heartbeat.mjs
+    - Expanded to 10 tests covering all 7 algorithms (including OMIT/LGI), `srgbToLinear255`, `computeFaceRoiBounds`, `upsampleCubicCatmullRom`, 25s HRV buffer, `cameraSelect`, motion/AWB stabilization + `68 -> 92 BPM` transition, and `90 BPM` vs `45 BPM` respiratory sway rejection.
+
+=== B. DELETED TRACKED FILES (10 FILES) ===
+- README-2.md
+- src/pages/HeartRatePage.js
+- src/rppg/cameraController.js
+- src/rppg/heartbeat/pulse-studio/assets/index-CRg5ehZA.js
+- src/rppg/heartbeat/pulse-studio/assets/index-D_3qy36A.css
+- src/rppg/heartbeat/pulse-studio/assets/rppg.worker-53XqwBgX.js
+- src/rppg/heartbeat/pulse-studio/wasm/vision_wasm_internal.js
+- src/rppg/heartbeat/pulse-studio/wasm/vision_wasm_internal.wasm
+- src/rppg/heartbeat/pulse-studio/wasm/vision_wasm_module_internal.js
+- src/rppg/heartbeat/pulse-studio/wasm/vision_wasm_module_internal.wasm
+
+=== C. NEWLY ADDED / UNTRACKED FILES ===
+
+[1] Camera Selection Helper
+- src/rppg/heartbeat/cameraSelect.js (`isVirtualCameraLabel`, `isInfraredCameraLabel`, `pickPreferredPhysicalCamera`, `analyzeFrameSignal`)
+
+[2] Pulse Studio React/Vite Source Project (src/rppg/heartbeat/studio/)
+- src/rppg/heartbeat/studio/index.html
+- src/rppg/heartbeat/studio/package.json & package-lock.json
+- src/rppg/heartbeat/studio/vite.config.js (0.0.0.0:5173, HTTPS via SAN cert / @vitejs/plugin-basic-ssl fallback, /api & /ws proxy to https://127.0.0.1:8123)
+- src/rppg/heartbeat/studio/src/main.jsx & index.css
+- src/rppg/heartbeat/studio/src/App.jsx (`App`, `classifyBpm`, `publishTelemetryToParent`)
+- src/rppg/heartbeat/studio/src/components/CameraFeed.jsx (`createFaceLandmarker`, `smoothLandmarks`, `CameraFeed` component)
+- src/rppg/heartbeat/studio/src/components/WaveformChart.jsx (`WaveformChart`)
+- src/rppg/heartbeat/studio/src/components/SpectrumChart.jsx (`SpectrumChart`)
+- src/rppg/heartbeat/studio/src/rppg/neuralRppg.js (`probeNeuralRuntime`, `NeuralRppgRunner`)
+- src/rppg/heartbeat/studio/src/workers/rppg.worker.js (`RppgEngine` Web Worker wrapper)
+- src/rppg/heartbeat/studio/public/models/face_landmarker.task
+- src/rppg/heartbeat/studio/public/ort/* (onnxruntime-web WASM assets)
+- src/rppg/heartbeat/studio/public/wasm-1.4.0/* (@mediapipe/tasks-vision 1.4.0 WASM runtime)
+
+[3] Rebuilt Pulse Studio Production Assets (src/rppg/heartbeat/pulse-studio/)
+- assets/index-C7GNEl6b.js, assets/index-Bftqbf8J.css, assets/rppg.worker-KmvO_y0b.js
+- assets/ort.webgpu.bundle.min-DQwL_S9-.js, assets/ort-wasm-simd-threaded.asyncify-AkdHdxrx.wasm
+- ort/* and wasm-1.4.0/*
+
+[4] FastAPI Backend Directory (backend/ — untracked vs. zip in commit 1d0fd95)
+- backend/.gitignore, backend/README.md, backend/requirements.txt
+- backend/app/config.py (`Settings`, LAN/HTTPS `allowed_origins`)
+- backend/app/main.py (`app`, dev CORS regex, `disable_dev_static_cache`, router mounts, `serve_index`)
+- backend/app/models/schemas.py (36 Pydantic schemas)
+- backend/app/db/sqlite_db.py (`SubRosaSQLiteDB`)
+- backend/app/contracts/automation.py & rag.py
+- backend/app/data/synthetic_medicine_catalog.json
+- backend/app/routers/: api.py, profile_api.py, prescription_scanner_api.py, lab_report_api.py, voice_api.py
+- backend/app/services/: assistant_adapter.py, completion.py, document_processor.py, memory.py, pdf_report.py, rag.py, security.py, storage.py
+- backend/app/services/prescription_scanner/: pipeline.py, ocr_engine.py, htr_engine.py, preprocess.py, quality.py, extractor.py, drug_matcher.py, confidence.py, __init__.py
+- backend/app/services/lab_report_scanner/: lab_pipeline.py, lab_extractor.py, lab_validator.py, __init__.py
+- backend/app/ai/: provider_manager.py, __init__.py, providers/ (base.py, ollama_provider.py, groq_provider.py, cloud_provider_disabled.py), prompts/ (assembler.py, config_store.py, modules.py), intelligence/ (language_detector.py, multilingual_safety.py)
+
+--------------------------------------------------------------------------------
+4. NOTES TO PREVENT FUTURE ERRORS
+--------------------------------------------------------------------------------
+- Rebuild rule: Whenever you edit files under src/rppg/heartbeat/studio/src/ or src/rppg/heartbeat/*.js, rebuild Pulse Studio with:
+    npm --prefix src/rppg/heartbeat/studio run build
+  and bump the `?v=` query parameter in src/rppg/heartbeat/TouchlessScannerPage.js if the browser caches the iframe.
+- MediaPipe WASM rule: Always keep `FilesetResolver.forVisionTasks('./wasm-1.4.0')` in CameraFeed.jsx matched to the installed `@mediapipe/tasks-vision` version; mismatched JS + WASM causes LinkError.
+- Do NOT commit runtime/secrets: backend/.gitignore already ignores runtime_data/ (including local SQLite DB, Qdrant storage, and self-signed *.pem/*.key TLS certificates), uploads/, and .env.
+- Verified checks on PranavV1 before writing this log:
+  * Node unit tests: 16/16 passing (`node --test tests/test_rppg_heartbeat.mjs tests/test_frontend_modules.mjs`)
+  * Backend API tests: 6/6 passing (`.\.venv\Scripts\python.exe -m unittest tests/test_backend_api.py -v`)
+================================================================================

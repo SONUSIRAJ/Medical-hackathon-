@@ -78,7 +78,7 @@ else
   fi
   (cd "$ADITYA_DIR" && "$UVICORN_BIN" app.main:app \
       --app-dir backend \
-      --host 127.0.0.1 \
+      --host 0.0.0.0 \
       --port 8123 \
       --reload \
       --log-level info \

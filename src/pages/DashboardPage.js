@@ -36,7 +36,7 @@ export function renderDashboardPage(state) {
         </div>
         <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;">
           <a href="#/symptoms" class="btn btn--primary btn--sm">Update Symptoms</a>
-          <a href="#/heart-rate" class="btn btn--teal btn--sm">Check Pulse (rPPG)</a>
+          <a href="#/rppg-scanner" class="btn btn--teal btn--sm">Check Pulse (Pulse Studio)</a>
         </div>
       </div>
 
@@ -66,7 +66,7 @@ export function renderDashboardPage(state) {
         <span class="badge badge--warning">${pendingObs} awaiting clinician review</span>
       </a>
 
-      <a href="#/heart-rate" class="surface-card is-interactive">
+      <a href="#/rppg-scanner" class="surface-card is-interactive">
         <div class="card-subtitle">Latest rPPG Estimate</div>
         <div style="font-size:var(--text-2xl);font-weight:700;margin-block:4px;">${latestHr ? `${escapeHtml(latestHr.bpm)} BPM*` : '—'}</div>
         <span class="badge badge--demo">${latestHr ? escapeHtml(latestHr.sqi) : 'No checks yet'}</span>
@@ -117,7 +117,7 @@ export function renderDashboardPage(state) {
             <h2 id="hr-trend-heading" class="card-title">Logged rPPG Pulse Trend (Demo)</h2>
             <p class="card-subtitle">Isolated Innovation 02 readings. *Estimate only; validate with clinical device.</p>
           </div>
-          <a href="#/heart-rate" class="btn btn--sm">New Check</a>
+          <a href="#/rppg-scanner" class="btn btn--sm">New Check</a>
         </div>
         ${renderTrendChartSvg(state.rppgMeasurements)}
         <div style="margin-block-start:var(--space-3);display:flex;justify-content:space-between;font-size:var(--text-xs);color:var(--color-text-muted);">

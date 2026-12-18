@@ -1,17 +1,21 @@
 /**
- * Stateful Multi-ROI, Multi-Algorithm rPPG Estimation Engine
- * Combines Forehead + Left Cheek + Right Cheek sampling, 30 Hz uniform resampling,
- * step-jump denoising, Tarvainen smoothness-priors detrending, 0.7-3.5 Hz zero-phase
- * Butterworth bandpass, and weighted consensus fusion across POS, CHROM, JADE ICA, PCA, and Green.
+ * Stateful Multi-ROI, Multi-Algorithm rPPG Estimation Engine v2
+ * Combines sRGB-linearized Forehead + Left/Right Cheek ROIs, 30 Hz uniform resampling,
+ * signal-level multi-ROI waveform fusion, POS / Sliding-Window CHROM / OMIT / LGI /
+ * JADE ICA / PCA / Green (+ optional ONNX neural BVP), Welch + harmonic-comb FFT,
+ * 2-state 1D Kalman frequency tracker, and a 60s rolling buffer for 240 Hz cubic HRV.
  */
 
 import {
   extractChromBvp,
   extractGreenBvp,
   extractJadeIcaBvp,
+  extractLgiBvp,
+  extractOmitBvp,
   extractPcaBvp,
   extractPosBvp
 } from './algorithms.js';
+import { analyzeCardiacSpectrum, fuseCardiacSpectra } from './fft.js';
 import {
   computeMeasuredFps,
   denoiseStepJumps,
@@ -22,7 +26,8 @@ import { extractHrvMetrics } from './hrv.js';
 
 const TARGET_FS = 30;
 const MIN_WINDOW_SEC = 5;
-const MAX_WINDOW_SEC = 12;
+const MAX_WINDOW_SEC = 11;
+const HRV_WINDOW_SEC = 60;
 const DISPLAY_WAVEFORM_SAMPLES = 180;
 
 function createEmptyRoiBuffer() {
@@ -34,8 +39,24 @@ function createEmptyRoiBuffer() {
     jumps: [],
     pixelCounts: [],
     glareRatios: [],
+    skinRatios: [],
     meanLumas: []
   };
+}
+
+function trimBufferToDuration(buf, latestT, maxMs) {
+  const cutoff = latestT - maxMs;
+  while (buf.timestamps.length > 0 && buf.timestamps[0] < cutoff) {
+    buf.timestamps.shift();
+    buf.r.shift();
+    buf.g.shift();
+    buf.b.shift();
+    buf.jumps.shift();
+    buf.pixelCounts.shift();
+    buf.glareRatios.shift();
+    buf.skinRatios.shift();
+    buf.meanLumas.shift();
+  }
 }
 
 function weightedMedian(items) {
@@ -51,11 +72,86 @@ function weightedMedian(items) {
   return sorted[sorted.length - 1].value;
 }
 
+/**
+ * Over-damped 1-state SQI-adaptive Kalman tracker with Huber spike gating
+ * and sustained-shift detection (eliminates velocity-state overshoot and random jitter
+ * while tracking real physiological heart rate transitions within ~2-3s).
+ */
+class KalmanBpmTracker {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.bpm = null;
+    this.p = 25;
+    this.lastT = null;
+    this.shiftDir = 0;
+    this.shiftStreak = 0;
+  }
+
+  update(measuredBpm, sqi, timestampMs) {
+    if (measuredBpm === null || !Number.isFinite(measuredBpm)) return this.bpm;
+    const clampedMeas = Math.max(42, Math.min(210, measuredBpm));
+
+    if (this.bpm === null || this.lastT === null) {
+      this.bpm = clampedMeas;
+      this.p = 18;
+      this.lastT = timestampMs;
+      this.shiftDir = 0;
+      this.shiftStreak = 0;
+      return this.bpm;
+    }
+
+    const dt = Math.max(0.05, Math.min(2.0, (timestampMs - this.lastT) / 1000));
+    this.lastT = timestampMs;
+
+    const innov = clampedMeas - this.bpm;
+    const absInnov = Math.abs(innov);
+
+    if (absInnov > 6) {
+      const dir = Math.sign(innov);
+      if (dir === this.shiftDir) {
+        this.shiftStreak += 1;
+      } else {
+        this.shiftDir = dir;
+        this.shiftStreak = 1;
+      }
+    } else {
+      this.shiftDir = 0;
+      this.shiftStreak = 0;
+    }
+
+    // Confirm genuine sustained shifts after >=3 consecutive consistent updates
+    const isConfirmedShift = this.shiftStreak >= 3 && sqi >= 42;
+    const qPerSec = isConfirmedShift ? 3.2 : 0.85;
+    const pPred = this.p + qPerSec * dt;
+
+    const confNorm = Math.max(0.18, Math.min(1, sqi / 100));
+    let R = 28 / (confNorm * confNorm);
+
+    // Huber-style spike damping for isolated transient jumps
+    if (absInnov > 7.5 && !isConfirmedShift) {
+      const scale = 1 + (absInnov - 7.5) * 0.6;
+      R *= scale * scale;
+    } else if (isConfirmedShift) {
+      R *= 0.45;
+    }
+
+    const kGain = pPred / (pPred + R);
+    this.bpm = Math.max(42, Math.min(210, this.bpm + kGain * innov));
+    this.p = Math.max(0.2, (1 - kGain) * pPred);
+
+    return this.bpm;
+  }
+}
+
 export class RppgEngine {
   constructor() {
-    this.mode = 'auto'; // 'auto' | 'pos' | 'chrom' | 'jade_ica' | 'pca' | 'green'
+    this.mode = 'auto'; // 'auto' | 'pos' | 'chrom' | 'omit' | 'lgi' | 'jade_ica' | 'pca' | 'green' | 'neural'
     this.minWindowSec = MIN_WINDOW_SEC;
     this.maxWindowSec = MAX_WINDOW_SEC;
+    this.kalman = new KalmanBpmTracker();
     this.reset();
   }
 
@@ -75,9 +171,18 @@ export class RppgEngine {
       leftCheek: createEmptyRoiBuffer(),
       rightCheek: createEmptyRoiBuffer()
     };
+    this.hrvRoiBuffers = {
+      forehead: createEmptyRoiBuffer(),
+      leftCheek: createEmptyRoiBuffer(),
+      rightCheek: createEmptyRoiBuffer()
+    };
     this.allTimestamps = [];
     this.motionScores = [];
+    this.neuralBvp = null; // Optional { timestampsMs, signal, bpm, sqi } from ONNX runner
     this.smoothedBpm = null;
+    this.displayedBpm = null;
+    this.lastSelectedAlg = 'pos';
+    this.kalman.reset();
     this.bpmHistory = [];
     this.sessionBpms = [];
     this.lastFaceDetected = false;
@@ -88,12 +193,17 @@ export class RppgEngine {
     };
   }
 
+  setNeuralEstimate(neuralEstimate) {
+    this.neuralBvp = neuralEstimate || null;
+  }
+
   pushFrame(sample) {
     const t = sample.timestampMs;
 
     if (
       this.allTimestamps.length > 0 &&
-      t - this.allTimestamps[this.allTimestamps.length - 1] > 1500
+      (t < this.allTimestamps[this.allTimestamps.length - 1] - 250 ||
+        t - this.allTimestamps[this.allTimestamps.length - 1] > 1500)
     ) {
       this.reset();
     }
@@ -105,23 +215,43 @@ export class RppgEngine {
     for (const name of roiNames) {
       const roi = sample[name];
       const buf = this.roiBuffers[name];
+      const hrvBuf = this.hrvRoiBuffers[name];
       if (sample.faceDetected && roi && roi.pixelCount >= 20) {
         const jump = Boolean(
-          sample.rescanJump || !this.lastFaceDetected || !this.lastValidRoi[name]
+          sample.rescanJump ||
+            !this.lastFaceDetected ||
+            !this.lastValidRoi[name] ||
+            (sample.motionScore || 0) > 0.028
         );
-        buf.timestamps.push(t);
-        buf.r.push(roi.r);
-        buf.g.push(roi.g);
-        buf.b.push(roi.b);
-        buf.jumps.push(jump);
-        buf.pixelCounts.push(roi.pixelCount);
-        buf.glareRatios.push(roi.glareRatio || 0);
-        buf.meanLumas.push(roi.meanLuma || 120);
+        // Use exact sRGB-linearized channels when signal brightness is healthy;
+        // smoothly protect very dark blue channels (<18 linear) against 8-bit quantization blow-up.
+        let rVal = roi.rLin ?? roi.r;
+        let gVal = roi.gLin ?? roi.g;
+        let bVal = roi.bLin ?? roi.b;
+        if (roi.rLin !== undefined && roi.r !== undefined && bVal < 18) {
+          const linWeight = Math.max(0, Math.min(1, (bVal - 5) / 13));
+          rVal = linWeight * roi.rLin + (1 - linWeight) * roi.r;
+          gVal = linWeight * roi.gLin + (1 - linWeight) * roi.g;
+          bVal = linWeight * roi.bLin + (1 - linWeight) * roi.b;
+        }
+
+        for (const targetBuf of [buf, hrvBuf]) {
+          targetBuf.timestamps.push(t);
+          targetBuf.r.push(rVal);
+          targetBuf.g.push(gVal);
+          targetBuf.b.push(bVal);
+          targetBuf.jumps.push(jump);
+          targetBuf.pixelCounts.push(roi.pixelCount);
+          targetBuf.glareRatios.push(roi.glareRatio || 0);
+          targetBuf.skinRatios.push(roi.skinRatio ?? 1);
+          targetBuf.meanLumas.push(roi.meanLuma || 120);
+        }
         this.lastValidRoi[name] = true;
       } else {
         this.lastValidRoi[name] = false;
       }
-      this.trimRoiBuffer(buf, t);
+      trimBufferToDuration(buf, t, this.maxWindowSec * 1000);
+      trimBufferToDuration(hrvBuf, t, HRV_WINDOW_SEC * 1000);
     }
 
     this.lastFaceDetected = Boolean(sample.faceDetected);
@@ -133,22 +263,8 @@ export class RppgEngine {
     }
   }
 
-  trimRoiBuffer(buf, nowMs) {
-    const cutoff = nowMs - this.maxWindowSec * 1000;
-    while (buf.timestamps.length > 0 && buf.timestamps[0] < cutoff) {
-      buf.timestamps.shift();
-      buf.r.shift();
-      buf.g.shift();
-      buf.b.shift();
-      buf.jumps.shift();
-      buf.pixelCounts.shift();
-      buf.glareRatios.shift();
-      buf.meanLumas.shift();
-    }
-  }
-
-  computeRoiAnalysis(name) {
-    const buf = this.roiBuffers[name];
+  computeRoiAnalysis(roiName) {
+    const buf = this.roiBuffers[roiName];
     if (buf.timestamps.length < 30) return null;
 
     const durationSec = (buf.timestamps[buf.timestamps.length - 1] - buf.timestamps[0]) / 1000;
@@ -171,12 +287,18 @@ export class RppgEngine {
 
     const pos = extractPosBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
     const chrom = extractChromBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
+    const omit = extractOmitBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
+    const lgi = extractLgiBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
     const jade = extractJadeIcaBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
     const pca = extractPcaBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm);
     const green = extractGreenBvp(gClean, TARGET_FS, this.smoothedBpm);
 
     const avgLuma = buf.meanLumas.reduce((a, v) => a + v, 0) / buf.meanLumas.length;
     const avgGlare = buf.glareRatios.reduce((a, v) => a + v, 0) / buf.glareRatios.length;
+    const avgSkinRatio =
+      buf.skinRatios.length > 0
+        ? buf.skinRatios.reduce((a, v) => a + v, 0) / buf.skinRatios.length
+        : 1;
     const avgPixels = buf.pixelCounts.reduce((a, v) => a + v, 0) / buf.pixelCounts.length;
 
     return {
@@ -185,18 +307,104 @@ export class RppgEngine {
       uniformB: bClean,
       pos,
       chrom,
-      jade,
+      omit,
+      lgi,
+      jade_ica: jade,
       pca,
       green,
       avgLuma,
       avgGlare,
+      avgSkinRatio,
       avgPixels,
       durationSec
     };
   }
 
+  /**
+   * Phase-aligned signal-level multi-ROI fusion: aligns each ROI polarity to the
+   * highest-SQI anchor ROI and sums waveforms across Forehead + Cheeks *before* FFT.
+   */
+  fuseMultiRoiSignal(roiMap, availableRois, algKey) {
+    if (availableRois.length === 1) {
+      return roiMap[availableRois[0]][algKey];
+    }
+
+    const entries = availableRois.map((name) => {
+      const an = roiMap[name];
+      const out = an[algKey];
+      const weight =
+        Math.pow(Math.max(4, out.spectral.sqi), 1.35) *
+        Math.min(1.25, Math.sqrt(an.avgPixels / 400)) *
+        Math.max(0.25, an.avgSkinRatio ?? 1) *
+        Math.max(0.35, 1 - an.avgGlare);
+      return { sig: out.signal, sqi: out.spectral.sqi, weight };
+    });
+
+    const minLen = Math.min(...entries.map((e) => e.sig.length));
+    if (minLen < 32) {
+      return roiMap[availableRois[0]][algKey];
+    }
+
+    let anchor = entries[0];
+    for (const e of entries) {
+      if (e.sqi > anchor.sqi) anchor = e;
+    }
+    const anchorOff = anchor.sig.length - minLen;
+
+    const fused = new Float64Array(minLen);
+    let totalW = 0;
+    for (const e of entries) {
+      const offset = e.sig.length - minLen;
+      let dot = 0;
+      for (let i = 0; i < minLen; i += 1) {
+        dot += e.sig[offset + i] * anchor.sig[anchorOff + i];
+      }
+      const sign = dot < 0 ? -1 : 1;
+      for (let i = 0; i < minLen; i += 1) {
+        fused[i] += sign * e.sig[offset + i] * e.weight;
+      }
+      totalW += e.weight;
+    }
+
+    if (totalW > 0) {
+      for (let i = 0; i < minLen; i += 1) fused[i] /= totalW;
+    }
+
+    const normed = zScoreNormalize(fused);
+    const spectral = analyzeCardiacSpectrum(normed, TARGET_FS, 4096, this.smoothedBpm);
+    return { algorithm: algKey, signal: normed, spectral };
+  }
+
+  computeLongWindowHrv(primaryRoiName, algKey) {
+    const buf = this.hrvRoiBuffers[primaryRoiName];
+    if (!buf || buf.timestamps.length < 45) return null;
+    const durSec = (buf.timestamps[buf.timestamps.length - 1] - buf.timestamps[0]) / 1000;
+    if (durSec < 10) return null;
+
+    const uniform = resampleUniformRgb(buf.timestamps, buf.r, buf.g, buf.b, buf.jumps, TARGET_FS);
+    const rClean = denoiseStepJumps(uniform.r, uniform.rescanJumps);
+    const gClean = denoiseStepJumps(uniform.g, uniform.rescanJumps);
+    const bClean = denoiseStepJumps(uniform.b, uniform.rescanJumps);
+
+    const extractors = {
+      pos: () => extractPosBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      chrom: () => extractChromBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      omit: () => extractOmitBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      lgi: () => extractLgiBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      jade_ica: () => extractJadeIcaBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      pca: () => extractPcaBvp(rClean, gClean, bClean, TARGET_FS, this.smoothedBpm),
+      green: () => extractGreenBvp(gClean, TARGET_FS, this.smoothedBpm)
+    };
+    const out = (extractors[algKey] || extractors.pos)();
+    return {
+      hrv: extractHrvMetrics(out.signal, TARGET_FS, this.smoothedBpm),
+      hrvWindowSec: Math.round(durSec * 10) / 10
+    };
+  }
+
   computeMetrics() {
     const fps = this.allTimestamps.length >= 2 ? computeMeasuredFps(this.allTimestamps) : 0;
+    const latestT = this.allTimestamps.length > 0 ? this.allTimestamps[this.allTimestamps.length - 1] : 0;
     const recentMotionWindow = this.motionScores.slice(-30);
     const recentMotion =
       recentMotionWindow.length > 0
@@ -246,10 +454,11 @@ export class RppgEngine {
 
     for (const name of availableRois) {
       const an = roiMap[name];
-      const roiBestSqi = Math.max(an.pos.spectral.sqi, an.chrom.spectral.sqi);
+      const roiBestSqi = Math.max(an.pos.spectral.sqi, an.chrom.spectral.sqi, an.omit.spectral.sqi);
       const pixelBonus = Math.min(1.15, Math.sqrt(an.avgPixels / 400));
+      const skinBonus = Math.max(0.3, an.avgSkinRatio ?? 1);
       const glarePenalty = Math.max(0.5, 1 - an.avgGlare);
-      const score = roiBestSqi * pixelBonus * glarePenalty;
+      const score = roiBestSqi * pixelBonus * skinBonus * glarePenalty;
       roiQualities[name] = Math.round(roiBestSqi);
       if (score > primaryRoiScore) {
         primaryRoiScore = score;
@@ -258,38 +467,46 @@ export class RppgEngine {
     }
 
     const primaryAn = roiMap[primaryRoiName];
-    const isLowLight = primaryAn.avgLuma < 36;
+    const isLowLight = primaryAn.avgLuma < 34;
     const isHighMotion = recentMotion > 0.032;
 
+    // Signal-level multi-ROI waveform fusion across Forehead + Left Cheek + Right Cheek
+    const fusedPos = this.fuseMultiRoiSignal(roiMap, availableRois, 'pos');
+    const fusedChrom = this.fuseMultiRoiSignal(roiMap, availableRois, 'chrom');
+    const fusedOmit = this.fuseMultiRoiSignal(roiMap, availableRois, 'omit');
+    const fusedLgi = this.fuseMultiRoiSignal(roiMap, availableRois, 'lgi');
+    const fusedJade = this.fuseMultiRoiSignal(roiMap, availableRois, 'jade_ica');
+    const fusedPca = this.fuseMultiRoiSignal(roiMap, availableRois, 'pca');
+    const fusedGreen = this.fuseMultiRoiSignal(roiMap, availableRois, 'green');
+
     const methodOutputs = {
-      pos: primaryAn.pos,
-      chrom: primaryAn.chrom,
-      jade_ica: primaryAn.jade,
-      pca: primaryAn.pca,
-      green: primaryAn.green
+      pos: fusedPos,
+      chrom: fusedChrom,
+      omit: fusedOmit,
+      lgi: fusedLgi,
+      jade_ica: fusedJade,
+      pca: fusedPca,
+      green: fusedGreen
     };
 
+    if (this.neuralBvp?.signal?.length >= 32) {
+      methodOutputs.neural = this.neuralBvp;
+    }
+
+    const toEst = (out) => ({
+      bpm: out?.spectral?.bpm ? Math.round(out.spectral.bpm * 10) / 10 : null,
+      sqi: out?.spectral?.sqi ? Math.round(out.spectral.sqi) : 0
+    });
+
     const methodEstimates = {
-      pos: {
-        bpm: primaryAn.pos.spectral.bpm ? Math.round(primaryAn.pos.spectral.bpm * 10) / 10 : null,
-        sqi: Math.round(primaryAn.pos.spectral.sqi)
-      },
-      chrom: {
-        bpm: primaryAn.chrom.spectral.bpm ? Math.round(primaryAn.chrom.spectral.bpm * 10) / 10 : null,
-        sqi: Math.round(primaryAn.chrom.spectral.sqi)
-      },
-      jade_ica: {
-        bpm: primaryAn.jade.spectral.bpm ? Math.round(primaryAn.jade.spectral.bpm * 10) / 10 : null,
-        sqi: Math.round(primaryAn.jade.spectral.sqi)
-      },
-      pca: {
-        bpm: primaryAn.pca.spectral.bpm ? Math.round(primaryAn.pca.spectral.bpm * 10) / 10 : null,
-        sqi: Math.round(primaryAn.pca.spectral.sqi)
-      },
-      green: {
-        bpm: primaryAn.green.spectral.bpm ? Math.round(primaryAn.green.spectral.bpm * 10) / 10 : null,
-        sqi: Math.round(primaryAn.green.spectral.sqi)
-      }
+      pos: toEst(fusedPos),
+      chrom: toEst(fusedChrom),
+      omit: toEst(fusedOmit),
+      lgi: toEst(fusedLgi),
+      jade_ica: toEst(fusedJade),
+      pca: toEst(fusedPca),
+      green: toEst(fusedGreen),
+      neural: toEst(methodOutputs.neural)
     };
 
     let selectedAlg;
@@ -298,63 +515,79 @@ export class RppgEngine {
     let displayOutput;
     let displaySpectrum = [];
 
-    if (this.mode !== 'auto') {
+    if (this.mode !== 'auto' && methodOutputs[this.mode]) {
       selectedAlg = this.mode;
-      displayOutput = methodOutputs[selectedAlg] || primaryAn.pos;
+      displayOutput = methodOutputs[selectedAlg];
       instantBpm = displayOutput.spectral.bpm;
       confidence = Math.round(displayOutput.spectral.sqi);
       displaySpectrum = displayOutput.spectral.spectrum;
     } else {
-      const candidates = [];
-      for (const name of availableRois) {
-        const an = roiMap[name];
-        const roiReliability =
-          Math.min(1.2, Math.sqrt(an.avgPixels / 450)) * Math.max(0.5, 1 - an.avgGlare);
+      // Chrominance/subspace physics methods cancel illumination & motion natively;
+      // luminance-sensitive methods (green, pca, jade_ica) are gated against chrominance consensus.
+      const physWeights = {
+        neural: 1.6,
+        pos: 1.5,
+        chrom: 1.4,
+        omit: 1.35,
+        lgi: 1.35
+      };
 
-        if (an.pos.spectral.bpm !== null) {
-          candidates.push({
-            alg: 'pos',
-            out: an.pos,
-            weight: Math.pow(an.pos.spectral.sqi + 5, 1.8) * 1.25 * roiReliability
+      const physSpectralEntries = [];
+      for (const [alg, mult] of Object.entries(physWeights)) {
+        const out = methodOutputs[alg];
+        if (Number.isFinite(out?.spectral?.bpm)) {
+          physSpectralEntries.push({
+            alg,
+            out,
+            spectral: out.spectral,
+            weight: Math.pow(Math.max(1, out.spectral.sqi) + 4, 1.8) * mult
           });
         }
-        if (an.chrom.spectral.bpm !== null) {
-          candidates.push({
-            alg: 'chrom',
-            out: an.chrom,
-            weight: Math.pow(an.chrom.spectral.sqi + 5, 1.8) * 1.15 * roiReliability
-          });
-        }
       }
 
-      if (primaryAn.jade.spectral.bpm !== null) {
-        candidates.push({
-          alg: 'jade_ica',
-          out: primaryAn.jade,
-          weight: Math.pow(primaryAn.jade.spectral.sqi + 5, 1.6) * 0.95
-        });
-      }
-      if (primaryAn.pca.spectral.bpm !== null) {
-        candidates.push({
-          alg: 'pca',
-          out: primaryAn.pca,
-          weight: Math.pow(primaryAn.pca.spectral.sqi + 5, 1.5) * 0.85
-        });
-      }
-      if (primaryAn.green.spectral.bpm !== null) {
-        candidates.push({
-          alg: 'green',
-          out: primaryAn.green,
-          weight: Math.pow(primaryAn.green.spectral.sqi + 5, 1.5) * 0.85
-        });
-      }
-
-      const medianAnchor = weightedMedian(
-        candidates.map((c) => ({ value: c.out.spectral.bpm, weight: c.weight }))
+      const consensusSpectral = fuseCardiacSpectra(
+        physSpectralEntries,
+        TARGET_FS,
+        4096,
+        this.smoothedBpm
+      );
+      const physMedian = weightedMedian(
+        physSpectralEntries.map((e) => ({ value: e.spectral.bpm, weight: e.weight }))
       );
 
-      if (medianAnchor !== null && candidates.length > 0) {
-        const inliers = candidates.filter((c) => Math.abs(c.out.spectral.bpm - medianAnchor) <= 7);
+      const candidates = [];
+      const biasMap = {
+        neural: 1.6,
+        pos: 1.5,
+        chrom: 1.4,
+        omit: 1.35,
+        lgi: 1.35,
+        jade_ica: 0.65,
+        pca: 0.55,
+        green: 0.35
+      };
+      for (const [alg, out] of Object.entries(methodOutputs)) {
+        if (Number.isFinite(out?.spectral?.bpm)) {
+          let w = Math.pow(out.spectral.sqi + 4, 1.8) * (biasMap[alg] || 1.0);
+          // Penalize non-chrominance methods if they lock onto brightness motion away from chrominance consensus
+          if (
+            !physWeights[alg] &&
+            physMedian !== null &&
+            Math.abs(out.spectral.bpm - physMedian) > 8
+          ) {
+            w *= 0.15;
+          }
+          candidates.push({ alg, out, weight: w });
+        }
+      }
+
+      const anchorRef =
+        Number.isFinite(consensusSpectral?.bpm) && (consensusSpectral?.sqi ?? 0) >= 24
+          ? consensusSpectral.bpm
+          : weightedMedian(candidates.map((c) => ({ value: c.out.spectral.bpm, weight: c.weight })));
+
+      if (anchorRef !== null && candidates.length > 0) {
+        const inliers = candidates.filter((c) => Math.abs(c.out.spectral.bpm - anchorRef) <= 6);
         const activePool = inliers.length > 0 ? inliers : candidates;
 
         let wSum = 0;
@@ -365,57 +598,82 @@ export class RppgEngine {
           sqiSum += c.out.spectral.sqi * c.weight;
           wSum += c.weight;
         }
-        instantBpm = wSum > 0 ? bpmSum / wSum : medianAnchor;
+        const pooledBpm = wSum > 0 ? bpmSum / wSum : anchorRef;
+        instantBpm =
+          Number.isFinite(consensusSpectral?.bpm) && Math.abs(consensusSpectral.bpm - anchorRef) <= 6
+            ? 0.55 * consensusSpectral.bpm + 0.45 * pooledBpm
+            : pooledBpm;
 
-        const agreementRatio = inliers.length / Math.max(1, candidates.length);
-        const baseSqi = wSum > 0 ? sqiSum / wSum : 0;
+        const agreementRatio = inliers.length / Math.max(1, physSpectralEntries.length);
+        const baseSqi =
+          Number.isFinite(consensusSpectral?.sqi) && consensusSpectral.sqi > 0
+            ? Math.max(wSum > 0 ? sqiSum / wSum : 0, consensusSpectral.sqi)
+            : wSum > 0
+              ? sqiSum / wSum
+              : 0;
         confidence = Math.round(
-          Math.max(0, Math.min(100, baseSqi * (0.82 + 0.28 * agreementRatio)))
+          Math.max(0, Math.min(100, baseSqi * (0.8 + 0.22 * Math.min(1, agreementRatio))))
         );
 
         activePool.sort((a, b) => b.weight - a.weight);
-        selectedAlg = activePool[0].alg;
-        displayOutput = activePool[0].out;
-        displaySpectrum = activePool[0].out.spectral.spectrum;
+        // Prefer prior active method if within 15% of top weight so UI badges don't flicker
+        const prevChoice = activePool.find((c) => c.alg === this.lastSelectedAlg);
+        const chosen =
+          prevChoice && prevChoice.weight >= activePool[0].weight * 0.85 ? prevChoice : activePool[0];
+        this.lastSelectedAlg = chosen.alg;
+        selectedAlg = chosen.alg;
+        displayOutput = chosen.out;
+        displaySpectrum =
+          consensusSpectral?.spectrum?.length > 0
+            ? consensusSpectral.spectrum
+            : chosen.out.spectral.spectrum;
       } else {
         selectedAlg = 'pos';
-        displayOutput = primaryAn.pos;
-        displaySpectrum = primaryAn.pos.spectral.spectrum;
+        displayOutput = fusedPos;
+        displaySpectrum = fusedPos.spectral.spectrum;
       }
     }
 
-    if (isHighMotion) confidence = Math.max(0, Math.round(confidence * 0.6));
-    if (isLowLight) confidence = Math.max(0, Math.round(confidence * 0.75));
+    if (isHighMotion) confidence = Math.max(0, Math.round(confidence * 0.55));
+    if (isLowLight) confidence = Math.max(0, Math.round(confidence * 0.72));
 
-    if (instantBpm !== null && confidence >= 22) {
+    const minUpdateSqi = this.smoothedBpm === null ? 24 : 32;
+    if (instantBpm !== null && confidence >= minUpdateSqi) {
       this.bpmHistory.push({ bpm: instantBpm, sqi: confidence });
-      if (this.bpmHistory.length > 8) this.bpmHistory.shift();
+      if (this.bpmHistory.length > 10) this.bpmHistory.shift();
 
+      const lenHist = this.bpmHistory.length;
       const histMedian = weightedMedian(
-        this.bpmHistory.map((h) => ({ value: h.bpm, weight: Math.max(10, h.sqi) }))
+        this.bpmHistory.map((h, idx) => ({
+          value: h.bpm,
+          weight: Math.max(10, h.sqi) * Math.pow(0.88, lenHist - 1 - idx)
+        }))
       );
-      const target = histMedian !== null ? 0.65 * histMedian + 0.35 * instantBpm : instantBpm;
+      const fusedMeas = histMedian !== null ? 0.55 * histMedian + 0.45 * instantBpm : instantBpm;
+      this.smoothedBpm = this.kalman.update(fusedMeas, confidence, latestT);
 
-      if (this.smoothedBpm === null) {
-        this.smoothedBpm = target;
-      } else {
-        const alpha = confidence >= 60 ? 0.35 : confidence >= 40 ? 0.22 : 0.12;
-        const maxStep = confidence >= 65 ? 8 : 4;
-        const rawDelta = target - this.smoothedBpm;
-        const clampedDelta = Math.max(-maxStep, Math.min(maxStep, rawDelta));
-        this.smoothedBpm += alpha * clampedDelta;
-      }
-
-      if (confidence >= 45 && this.smoothedBpm !== null) {
-        this.sessionBpms.push(Math.round(this.smoothedBpm));
-        if (this.sessionBpms.length > 300) this.sessionBpms.shift();
+      if (this.smoothedBpm !== null) {
+        if (this.displayedBpm === null || Math.abs(this.smoothedBpm - this.displayedBpm) >= 0.65) {
+          this.displayedBpm = Math.round(this.smoothedBpm);
+        }
+        if (confidence >= 45) {
+          this.sessionBpms.push(this.displayedBpm);
+          if (this.sessionBpms.length > 300) this.sessionBpms.shift();
+        }
       }
     }
 
-    const hrv =
-      confidence >= 45
-        ? extractHrvMetrics(displayOutput.signal, TARGET_FS, this.smoothedBpm)
-        : { meanIbiMs: null, rmssdMs: null, sdnnMs: null };
+    let hrv = { meanIbiMs: null, rmssdMs: null, sdnnMs: null };
+    let hrvWindowSec = Math.round(longestDuration * 10) / 10;
+    if (confidence >= 45) {
+      const longHrv = this.computeLongWindowHrv(primaryRoiName, selectedAlg === 'neural' ? 'pos' : selectedAlg);
+      if (longHrv && longHrv.hrv.meanIbiMs !== null) {
+        hrv = longHrv.hrv;
+        hrvWindowSec = longHrv.hrvWindowSec;
+      } else {
+        hrv = extractHrvMetrics(displayOutput.signal, TARGET_FS, this.smoothedBpm);
+      }
+    }
 
     const bvpSlice = displayOutput.signal.slice(
       Math.max(0, displayOutput.signal.length - DISPLAY_WAVEFORM_SAMPLES)
@@ -450,7 +708,7 @@ export class RppgEngine {
     }
 
     return {
-      bpm: this.smoothedBpm !== null ? Math.round(this.smoothedBpm) : null,
+      bpm: this.displayedBpm ?? (this.smoothedBpm !== null ? Math.round(this.smoothedBpm) : null),
       instantBpm: instantBpm !== null ? Math.round(instantBpm * 10) / 10 : null,
       confidence,
       fps: Math.round(fps * 10) / 10,
@@ -466,6 +724,7 @@ export class RppgEngine {
       hrvRmssdMs: hrv.rmssdMs,
       hrvSdnnMs: hrv.sdnnMs,
       meanIbiMs: hrv.meanIbiMs,
+      hrvWindowSeconds: hrvWindowSec,
       sessionMinBpm,
       sessionMeanBpm,
       sessionMaxBpm,
@@ -476,7 +735,7 @@ export class RppgEngine {
 
   emptyMetrics(trackingState, statusMessage, fps, bufferProgress, windowSeconds) {
     return {
-      bpm: this.smoothedBpm !== null ? Math.round(this.smoothedBpm) : null,
+      bpm: this.displayedBpm ?? (this.smoothedBpm !== null ? Math.round(this.smoothedBpm) : null),
       instantBpm: null,
       confidence: 0,
       fps: Math.round(fps * 10) / 10,
@@ -487,9 +746,12 @@ export class RppgEngine {
       methodEstimates: {
         pos: { bpm: null, sqi: 0 },
         chrom: { bpm: null, sqi: 0 },
+        omit: { bpm: null, sqi: 0 },
+        lgi: { bpm: null, sqi: 0 },
         jade_ica: { bpm: null, sqi: 0 },
         pca: { bpm: null, sqi: 0 },
-        green: { bpm: null, sqi: 0 }
+        green: { bpm: null, sqi: 0 },
+        neural: { bpm: null, sqi: 0 }
       },
       roiQualities: { forehead: 0, leftCheek: 0, rightCheek: 0 },
       waveform: [],
@@ -498,6 +760,7 @@ export class RppgEngine {
       hrvRmssdMs: null,
       hrvSdnnMs: null,
       meanIbiMs: null,
+      hrvWindowSeconds: 0,
       sessionMinBpm: null,
       sessionMeanBpm: null,
       sessionMaxBpm: null,

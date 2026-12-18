@@ -1,6 +1,6 @@
 /**
- * 4096-pt Radix-2 Cooley-Tukey FFT, Hann windowing, parabolic peak interpolation,
- * anti-harmonic disambiguation, and spectral SNR Signal Quality Index (SQI).
+ * 4096-pt Radix-2 Cooley-Tukey FFT, Welch PSD blending, Hann windowing,
+ * parabolic peak interpolation, harmonic comb disambiguation, and SNR SQI.
  */
 
 export const MIN_BPM = 42;
@@ -108,6 +108,40 @@ export function computePowerSpectrum(signal, fftSize = 4096) {
   return power;
 }
 
+/**
+ * Welch-blended PSD: combines full-window periodogram (high Rayleigh resolution)
+ * with 50%-overlapping 6s sub-window averaged PSD on longer buffers (>=8.5s)
+ * to suppress noise variance without broadening spectral peaks.
+ */
+export function computeWelchPowerSpectrum(signal, sampleRateHz, fftSize = 4096) {
+  const size = Math.max(fftSize, nextPow2(signal.length));
+  const fullPower = computePowerSpectrum(signal, size);
+  const segLen = Math.round(sampleRateHz * 6.0);
+
+  if (signal.length < segLen + Math.round(sampleRateHz * 2.5)) {
+    return fullPower;
+  }
+
+  const hop = Math.max(16, Math.floor(segLen * 0.5));
+  const welch = new Float64Array(fullPower.length);
+  let segCount = 0;
+
+  for (let start = 0; start + segLen <= signal.length; start += hop) {
+    const segPower = computePowerSpectrum(signal.subarray(start, start + segLen), size);
+    for (let k = 0; k < welch.length; k += 1) {
+      welch[k] += segPower[k];
+    }
+    segCount += 1;
+  }
+
+  if (segCount <= 1) return fullPower;
+  const out = new Float64Array(fullPower.length);
+  for (let k = 0; k < out.length; k += 1) {
+    out[k] = 0.72 * fullPower[k] + 0.28 * (welch[k] / segCount);
+  }
+  return out;
+}
+
 function parabolicPeakBin(power, k) {
   if (k <= 0 || k >= power.length - 1) return k;
   const left = power[k - 1];
@@ -119,68 +153,90 @@ function parabolicPeakBin(power, k) {
   return k + Math.max(-0.5, Math.min(0.5, delta));
 }
 
-export function analyzeCardiacSpectrum(signal, sampleRateHz, fftSize = 4096, priorBpm = null) {
-  if (signal.length < 32 || sampleRateHz <= 0) {
-    return { bpm: null, frequencyHz: null, sqi: 0, peakPower: 0, spectrum: [] };
-  }
-
-  const size = Math.max(fftSize, nextPow2(signal.length));
-  const power = computePowerSpectrum(signal, size);
+function scorePowerSpectrum(power, sampleRateHz, size, priorBpm = null) {
   const binHz = sampleRateHz / size;
-
   const minBin = Math.max(1, Math.floor(MIN_HZ / binHz));
   const maxBin = Math.min(power.length - 2, Math.ceil(MAX_HZ / binHz));
 
   if (maxBin <= minBin) {
-    return { bpm: null, frequencyHz: null, sqi: 0, peakPower: 0, spectrum: [] };
+    return {
+      bpm: null,
+      frequencyHz: null,
+      sqi: 0,
+      peakPower: 0,
+      spectrum: [],
+      cardiacPower: null,
+      binHz,
+      minBin
+    };
   }
 
-  let bestBin = minBin;
-  let bestVal = -1;
+  let bestRawVal = -1;
   let totalPassbandPower = 0;
-
   for (let k = minBin; k <= maxBin; k += 1) {
     const p = power[k];
     totalPassbandPower += p;
-    if (p > bestVal) {
-      bestVal = p;
-      bestBin = k;
+    if (p > bestRawVal) bestRawVal = p;
+  }
+
+  if (totalPassbandPower <= 1e-18 || bestRawVal <= 0) {
+    return {
+      bpm: null,
+      frequencyHz: null,
+      sqi: 0,
+      peakPower: 0,
+      spectrum: [],
+      cardiacPower: null,
+      binHz,
+      minBin
+    };
+  }
+
+  // Harmonic comb scoring: only grant 2nd-harmonic confirmation for genuine fundamentals >= 54 BPM
+  // (prevents weak 42-54 BPM respiratory/postural drift from stealing power from 84-108 BPM peaks).
+  let selectedBin = minBin;
+  let bestCombScore = -Infinity;
+  for (let k = minBin; k <= maxBin; k += 1) {
+    const p = power[k];
+    const freqHz = k * binHz;
+    const twoK = k * 2;
+    const secondHarmonic =
+      freqHz >= 0.9 && twoK <= maxBin && p >= power[twoK] * 0.85 ? power[twoK] : 0;
+    const combScore = p + 0.18 * secondHarmonic;
+    if (combScore > bestCombScore) {
+      bestCombScore = combScore;
+      selectedBin = k;
     }
   }
 
-  if (totalPassbandPower <= 1e-18 || bestVal <= 0) {
-    return { bpm: null, frequencyHz: null, sqi: 0, peakPower: 0, spectrum: [] };
-  }
-
-  let selectedBin = bestBin;
-  const bestHz = bestBin * binHz;
-
-  const halfHz = bestHz * 0.5;
-  if (halfHz >= MIN_HZ) {
-    const halfBin = Math.round(halfHz / binHz);
-    const searchLow = Math.max(minBin, halfBin - 3);
-    const searchHigh = Math.min(maxBin, halfBin + 3);
-    let subPeakBin = searchLow;
-    let subPeakVal = -1;
-    for (let k = searchLow; k <= searchHigh; k += 1) {
-      if (power[k] > subPeakVal) {
-        subPeakVal = power[k];
-        subPeakBin = k;
+  // Prevent locking onto 2x harmonic (>108 BPM) when a genuine resting fundamental exists at f/2
+  if (selectedBin * binHz > 1.8) {
+    const halfCenter = Math.round(selectedBin * 0.5);
+    const searchRad = Math.max(1, Math.round(0.08 / binHz));
+    let halfBestBin = halfCenter;
+    let halfBestVal = -1;
+    for (
+      let k = Math.max(minBin, halfCenter - searchRad);
+      k <= Math.min(maxBin, halfCenter + searchRad);
+      k += 1
+    ) {
+      if (power[k] > halfBestVal) {
+        halfBestVal = power[k];
+        halfBestBin = k;
       }
     }
-    const subRatio = subPeakVal / bestVal;
-    const alignsWithPrior =
-      priorBpm !== null && Math.abs(subPeakBin * binHz * 60 - priorBpm) < 12;
-    if (subRatio >= 0.45 || (alignsWithPrior && subRatio >= 0.28)) {
-      selectedBin = subPeakBin;
+    const halfHz = halfBestBin * binHz;
+    if (halfHz >= 0.8 && halfHz <= 1.65 && halfBestVal >= power[selectedBin] * 0.48) {
+      selectedBin = halfBestBin;
     }
   }
 
+  // Track-consistent local refinement when priorBpm is supplied (suppress +/-8..25 BPM jumps)
   if (priorBpm !== null) {
     const priorHz = priorBpm / 60;
     const priorCenterBin = Math.round(priorHz / binHz);
-    const nearLow = Math.max(minBin, priorCenterBin - Math.round(0.22 / binHz));
-    const nearHigh = Math.min(maxBin, priorCenterBin + Math.round(0.22 / binHz));
+    const nearLow = Math.max(minBin, priorCenterBin - Math.round(0.18 / binHz));
+    const nearHigh = Math.min(maxBin, priorCenterBin + Math.round(0.18 / binHz));
     let localPeakBin = nearLow;
     let localPeakVal = -1;
     for (let k = nearLow; k <= nearHigh; k += 1) {
@@ -190,8 +246,8 @@ export function analyzeCardiacSpectrum(signal, sampleRateHz, fftSize = 4096, pri
       }
     }
     if (
-      Math.abs(selectedBin - localPeakBin) * binHz * 60 > 18 &&
-      localPeakVal >= bestVal * 0.72
+      Math.abs(selectedBin - localPeakBin) * binHz * 60 > 8 &&
+      localPeakVal >= power[selectedBin] * 0.84
     ) {
       selectedBin = localPeakBin;
     }
@@ -238,8 +294,13 @@ export function analyzeCardiacSpectrum(signal, sampleRateHz, fftSize = 4096, pri
     }
     spectrum.push({
       bpm: b,
-      power: bestVal > 0 ? binMax / bestVal : 0
+      power: bestRawVal > 0 ? binMax / bestRawVal : 0
     });
+  }
+
+  const cardiacPower = new Float64Array(maxBin - minBin + 1);
+  for (let k = minBin; k <= maxBin; k += 1) {
+    cardiacPower[k - minBin] = power[k] / totalPassbandPower;
   }
 
   return {
@@ -247,6 +308,60 @@ export function analyzeCardiacSpectrum(signal, sampleRateHz, fftSize = 4096, pri
     frequencyHz,
     sqi,
     peakPower: power[selectedBin],
-    spectrum
+    spectrum,
+    cardiacPower,
+    binHz,
+    minBin
   };
+}
+
+export function analyzeCardiacSpectrum(signal, sampleRateHz, fftSize = 4096, priorBpm = null) {
+  if (signal.length < 32 || sampleRateHz <= 0) {
+    return {
+      bpm: null,
+      frequencyHz: null,
+      sqi: 0,
+      peakPower: 0,
+      spectrum: [],
+      cardiacPower: null,
+      binHz: 0,
+      minBin: 0
+    };
+  }
+
+  const size = Math.max(fftSize, nextPow2(signal.length));
+  const power = computeWelchPowerSpectrum(signal, sampleRateHz, size);
+  return scorePowerSpectrum(power, sampleRateHz, size, priorBpm);
+}
+
+/**
+ * Multi-method normalized PSD consensus: averages SQI-weighted cardiac PSD slices
+ * across clean chrominance/neural extractors before peak picking to suppress per-method spikes.
+ */
+export function fuseCardiacSpectra(weightedSpectrals, sampleRateHz, fftSize = 4096, priorBpm = null) {
+  const valid = weightedSpectrals.filter(
+    (entry) => entry?.spectral?.cardiacPower && entry.weight > 0 && entry.spectral.binHz > 0
+  );
+  if (valid.length === 0) return null;
+
+  const ref = valid[0].spectral;
+  const { minBin, binHz } = ref;
+  const len = ref.cardiacPower.length;
+  const fullLen = Math.max(minBin + len + 2, Math.floor(fftSize / 2) + 1);
+  const fullPower = new Float64Array(fullLen);
+
+  let wSum = 0;
+  for (const entry of valid) {
+    if (entry.spectral.cardiacPower.length !== len || entry.spectral.minBin !== minBin) continue;
+    wSum += entry.weight;
+    for (let i = 0; i < len; i += 1) {
+      fullPower[minBin + i] += entry.spectral.cardiacPower[i] * entry.weight;
+    }
+  }
+  if (wSum <= 0) return null;
+  for (let i = 0; i < len; i += 1) {
+    fullPower[minBin + i] /= wSum;
+  }
+
+  return scorePowerSpectrum(fullPower, sampleRateHz, Math.round(sampleRateHz / binHz), priorBpm);
 }

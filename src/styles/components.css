@@ -538,61 +538,6 @@ dialog::backdrop {
   box-shadow: var(--shadow-md);
 }
 
-/* rPPG Isolated Module Styles */
-.rppg-stage {
-  position: relative;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-muted);
-  aspect-ratio: 16 / 10;
-  display: grid;
-  place-items: center;
-}
-
-.rppg-video {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  transform: scaleX(-1);
-}
-
-.rppg-roi-guide {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-}
-
-.rppg-roi-box {
-  inline-size: 38%;
-  block-size: 62%;
-  border: 2px dashed var(--color-teal-500);
-  border-radius: 44% 44% 40% 40%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
-  padding-block-start: 14%;
-}
-
-.rppg-forehead-zone {
-  inline-size: 56%;
-  block-size: 18%;
-  border: 1.5px solid var(--color-coral-600);
-  border-radius: 8px;
-  background: rgba(234, 88, 12, 0.08);
-}
-
-.rppg-waveform-canvas {
-  inline-size: 100%;
-  block-size: 120px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-canvas);
-}
-
 /* Table */
 .data-table-wrap {
   overflow-x: auto;

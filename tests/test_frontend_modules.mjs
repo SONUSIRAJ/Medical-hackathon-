@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bandpassDetrend, estimateBpmAndQuality } from '../src/rppg/signalProcessor.js';
+import { bandpassDetrend, estimateBpmAndQuality, estimateCameraPulse } from '../src/rppg/signalProcessor.js';
 import { escapeHtml } from '../src/utils/dom.js';
 import { formatBytes, getInitials, getProvenanceInfo } from '../src/utils/format.js';
 import { PROVENANCE_META, createInitialDemoState } from '../src/data/demoData.js';
@@ -53,4 +53,41 @@ test('format helpers and provenance tags behave deterministically', () => {
   assert.equal(Object.keys(PROVENANCE_META).length, 5);
   const demo = createInitialDemoState();
   assert.ok(demo.patient.id.startsWith('DEMO-'));
+});
+
+test('estimateCameraPulse handles variable webcam FPS (60 Hz & 18 Hz) and rejects flat frames', () => {
+  const makeRgbWave = (fps, seconds, bpm) => {
+    const timestampsMs = [];
+    const r = [];
+    const g = [];
+    const b = [];
+    const total = Math.round(fps * seconds);
+    const f = bpm / 60;
+    for (let i = 0; i < total; i += 1) {
+      const tSec = i / fps;
+      timestampsMs.push(1000 + tSec * 1000);
+      const pulse = Math.sin(2 * Math.PI * f * tSec);
+      const drift = 0.8 * Math.sin(2 * Math.PI * 0.2 * tSec);
+      r.push(200 - 0.3 * pulse + drift);
+      g.push(160 - 1.1 * pulse + drift);
+      b.push(135 - 0.25 * pulse + drift);
+    }
+    return { timestampsMs, r, g, b };
+  };
+
+  const res60 = estimateCameraPulse(makeRgbWave(60, 10, 74));
+  assert.ok(res60.bpm !== null && Math.abs(res60.bpm - 74) <= 3, `Expected ~74 BPM at 60Hz, got ${res60.bpm}`);
+  assert.ok(res60.sqiScore >= 0.52, `Expected reliable SQI, got ${res60.sqiScore}`);
+
+  const res18 = estimateCameraPulse(makeRgbWave(18, 10, 82));
+  assert.ok(res18.bpm !== null && Math.abs(res18.bpm - 82) <= 3, `Expected ~82 BPM at 18Hz, got ${res18.bpm}`);
+
+  const flat = estimateCameraPulse({
+    timestampsMs: Array.from({ length: 180 }, (_, i) => i * 33.3),
+    r: new Array(180).fill(150),
+    g: new Array(180).fill(150),
+    b: new Array(180).fill(150)
+  });
+  assert.equal(flat.bpm, null);
+  assert.match(flat.sqiLabel, /Low/);
 });

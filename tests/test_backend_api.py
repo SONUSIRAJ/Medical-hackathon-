@@ -33,6 +33,25 @@ class SubRosaMasterSystemTests(unittest.TestCase):
         self.assertFalse(voice.json()["configured"])
         self.assertIn("wss://api.x.ai/v1/realtime", voice.json()["ws_url"])
 
+    def test_lan_cors_origins_allowed(self) -> None:
+        for origin in (
+            "http://192.168.0.100:8123",
+            "http://192.168.0.100:5173",
+            "http://192.168.0.100",
+            "https://192.168.0.100:8123",
+            "https://192.168.0.100:5173",
+            "https://192.168.0.100",
+        ):
+            preflight = self.client.options(
+                "/api/health",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                },
+            )
+            self.assertEqual(preflight.status_code, 200)
+            self.assertEqual(preflight.headers.get("access-control-allow-origin"), origin)
+
     def test_15_step_master_patient_profile_workflow(self) -> None:
         # 1. Fetch unified profile & check completion engine
         p = self.client.get("/api/profile/full", headers=self.pt_headers)
@@ -212,7 +231,10 @@ class SubRosaMasterSystemTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["measurement"]["bpm"], 76)
         ws = self.client.get("/api/workspace", headers=self.pt_headers).json()
-        self.assertTrue(any(m["bpm"] == 76 for m in ws["rppgMeasurements"]))
+        matched = [m for m in ws["rppgMeasurements"] if m["bpm"] == 76]
+        self.assertTrue(matched)
+        self.assertEqual(matched[0]["referenceBpm"], 75)
+        self.assertEqual(matched[0]["mode"], "Webcam ROI")
 
 
 if __name__ == "__main__":
