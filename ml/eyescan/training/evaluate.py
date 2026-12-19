@@ -64,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bootstrap-samples", type=int, default=1000)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--failure-cases", type=int, default=20)
+    parser.add_argument("--cache-dir", default=None)
     return parser
 
 
@@ -86,7 +87,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     cfg = _config_from_meta(meta, image_size)
     dataset = ManifestRetinalDataset(
         rows, image_size=image_size, augment=False, seed=args.seed,
-        preprocessing_config=cfg, max_samples=args.max_samples,
+        preprocessing_config=cfg, max_samples=args.max_samples, cache_dir=args.cache_dir,
     )
     loader = torch.utils.data.DataLoader(dataset, batch_size=max(1, args.batch_size), shuffle=False, num_workers=0)
 

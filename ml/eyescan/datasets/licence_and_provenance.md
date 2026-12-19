@@ -1,6 +1,6 @@
 # EyeScan dataset licences and provenance
 
-**Status:** registry prepared in Milestone 1; **no dataset has been downloaded yet**. This file records the licence and citation obligations known from the official sources at the time of writing, and marks what must be re-verified at download time.
+**Status:** registry prepared in Milestone 1; **APTOS 2019 obtained 19 Dec 2026** (3,662 labelled images, kept only in the git-ignored `raw/` and `processed/` areas). Other datasets not downloaded yet. This file records the licence and citation obligations known from the official sources and marks what must be re-verified at download time.
 
 ## Summary table
 
@@ -17,7 +17,7 @@
 ### APTOS 2019
 - Source: https://www.kaggle.com/competitions/aptos2019-blindness-detection/data
 - The exact competition-rules text could not be retrieved without a Kaggle login. On accepting the rules, record a copy of the terms (or the key clauses) in `manifests/` and update this file. Until then: treat as "research use, no redistribution, competition terms apply".
-- No images have been obtained.
+- **Obtained 19 Dec 2026:** 3,662 labelled images (`train_images/` + `train.csv`) downloaded via the Kaggle API after the creator accepted the competition rules; token entered through the secure input card and not stored. SHA-256 per image is in the manifest; 123 duplicate-hash groups (251 images) recorded by validation. Licence basis remains the Kaggle competition rules — the rules text is not reproduced here (login required); treat the data as research use only, no redistribution.
 
 ### IDRiD
 - Official licence statement (Data page): "This work is licensed under a Creative Commons Attribution 4.0 International License." — https://idrid.grand-challenge.org/Data/

@@ -8,6 +8,7 @@ returned as ImageNet-normalised float32 tensors shaped (3, image_size, image_siz
 from __future__ import annotations
 
 import csv
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -98,6 +99,7 @@ class ManifestRetinalDataset:
         seed: int = 42,
         preprocessing_config: Optional[PreprocessingConfig] = None,
         max_samples: Optional[int] = None,
+        cache_dir: Optional[str | Path] = None,
     ):
         self.rows = list(rows)
         if max_samples is not None:
@@ -107,6 +109,7 @@ class ManifestRetinalDataset:
         self.image_size = int(image_size)
         self.augment = bool(augment)
         self.seed = int(seed)
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else None
         self._base_config = preprocessing_config or PreprocessingConfig()
         # Respect the requested image size unless the caller passed an explicit config.
         if preprocessing_config is None:
@@ -127,11 +130,40 @@ class ManifestRetinalDataset:
     def _rng(self, index: int) -> np.random.Generator:
         return np.random.default_rng(self.seed + index + self._epoch * 1_000_003)
 
+    def cache_path(self, row: Dict[str, str]) -> Optional[Path]:
+        """Location of the cached preprocessed image for a manifest row (None when caching is off)."""
+        if self.cache_dir is None:
+            return None
+        dataset = (row.get("dataset") or "dataset").strip() or "dataset"
+        return self.cache_dir / dataset / f"{row['image_id']}_{self.image_size}.npz"
+
+    def _write_cache(self, path: Path, rgb: np.ndarray, quality_result: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp.npz")
+        np.savez(tmp, image=rgb, quality=np.array(quality_result))
+        os.replace(tmp, path)
+
     def __getitem__(self, index: int) -> Dict[str, object]:
         row = self.rows[index]
-        path = _resolve(row["relative_path"])
-        result = preprocess_image(path, self._base_config)
-        rgb = result.image
+        cache_path = self.cache_path(row)
+        rgb: Optional[np.ndarray] = None
+        quality_result: Optional[str] = None
+        if cache_path is not None and cache_path.exists():
+            try:
+                with np.load(cache_path) as cached:
+                    candidate = cached["image"]
+                    if candidate.shape == (self.image_size, self.image_size, 3) and candidate.dtype == np.uint8:
+                        rgb = candidate
+                        quality_result = str(cached["quality"]) if "quality" in cached.files else "CACHED"
+            except Exception:  # corrupt or partial cache entry: fall back to the source image
+                rgb = None
+        if rgb is None:
+            path = _resolve(row["relative_path"])
+            result = preprocess_image(path, self._base_config)
+            rgb = result.image
+            quality_result = result.quality.result
+            if cache_path is not None:
+                self._write_cache(cache_path, rgb, quality_result)
         if self.augment:
             rgb = _augment(rgb, self._rng(index))
         tensor = self._torch.from_numpy(normalize_imagenet(rgb).transpose(2, 0, 1).astype(np.float32))
@@ -139,7 +171,7 @@ class ManifestRetinalDataset:
             "image": tensor,
             "label": int(float(row["label"])),
             "image_id": row["image_id"],
-            "quality_result": result.quality.result,
+            "quality_result": quality_result,
         }
 
     def label_counts(self) -> Dict[int, int]:

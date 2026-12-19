@@ -204,3 +204,19 @@ No patient ids exist in `trainLabels.csv` → state the limitation; no patient-l
 3. Validate (`validate_dataset.py`) — must exit 0; save the JSON report in `evaluation/`.
 4. Record actual class counts, resolution range, skipped rows and any duplicates in `dataset_statistics.json` (tool-generated) and in `dataset_registry.md` (images obtained count).
 5. Only then move to Milestone 2/3 (preprocessing, splits, training).
+
+---
+
+## 6. Acquisition log (real, append-only)
+
+### 2026-12-19 — APTOS 2019 (`APTOS2019`) obtained
+
+- **Creator action:** chose "Provide Kaggle access for APTOS" on task #2; entered a Kaggle API token through the secure input card (never persisted in the repo or notes); accepted the APTOS 2019 competition rules on Kaggle.
+- **Storage check (before download, per decision 6):** `df -h` → 30 GB filesystem, **15 GB free**. Kaggle API reported the full competition archive as **10,215,289,875 bytes (10.2 GB)** — too large to hold beside its unpack. Solution: fetched only the labelled part by HTTP range reads of the remote ZIP central directory: `train_images/` (3,662 PNG, **8.60 GB** uncompressed) + `train.csv` (54,948 bytes). Test images (unlabelled) were not downloaded. Free space afterwards: 6.8 GB.
+- **Tooling:** Kaggle CLI 2.2.5 in `/tmp/audit-venv` (not a project dependency); token supplied per command via environment variable.
+- **Integrity checks:** every file decoded by `build_manifest.py`; 3,662 rows written, **0 label rows skipped**; class counts 0: 1805, 1: 370, 2: 999, 3: 193, 4: 295 (matches published counts); resolutions min 474×358, max 4288×2848. Manifest sha256 values recorded per image.
+- **Validation (`validate_dataset.py`):** `ok: true`, files_checked 3662, missing 0, errors 0, **warnings 123** — `duplicate_hash_within_partition` (251 images share content with another image; known APTOS duplicates). JSON report: `ml/eyescan/datasets/evaluation/APTOS2019_validation.json`.
+- **Split (`splits.py`, seed 42, val 0.15, test 0.15):** 2,644 train / 468 val / 550 held-out test; duplicate-hash groups merged (128) so no duplicate spans two splits. No patient ids exist in APTOS — documented limitation. File: `ml/eyescan/datasets/manifests/APTOS2019_splits.csv`.
+- **Preprocessing cache:** `build_cache.py` → `ml/eyescan/datasets/processed/APTOS2019_224` (3,662 `.npz`, 530 MB, 334 s with 4 workers) — git-ignored, regenerable, identical to the live pipeline (unit-tested).
+- **Archive sha256:** not applicable to a single archive (files were fetched individually from the remote ZIP); per-image sha256 values are in the manifest instead.
+

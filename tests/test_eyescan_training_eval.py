@@ -163,6 +163,37 @@ class SplitTests(_TempCase):
         S.build_splits(self.manifest, "TINYSPLIT", out_b, seed=11, val_fraction=0.2)
         self.assertEqual(out_a.read_text(), out_b.read_text())
 
+    def test_duplicate_images_stay_in_same_split(self):
+        rows = []
+        for label in range(5):
+            for k in range(4):
+                image_id = f"dup_{label}_{k}"
+                image_path = _make_fixture_image(self.images_dir / f"{image_id}.png", 96, seed=label * 10 + k)
+                shared = "a" * 64 if (label == 0 and k in (0, 1)) else ""
+                rows.append({
+                    "dataset": "DUPDS", "image_id": image_id, "relative_path": str(image_path),
+                    "label": str(label), "label_name": M.CLASS_NAMES[label], "partition": "train",
+                    "patient_id": "", "sha256": shared,
+                })
+        _write_manifest(self.manifest, rows)
+        out = self.tmp / "dup_splits.csv"
+        summary = S.build_splits(self.manifest, "DUPDS", out, seed=5, val_fraction=0.25)
+        self.assertEqual(summary["duplicate_hash_groups_merged"], 1)
+        mapping = S.load_split_map(out)
+        self.assertEqual(mapping[("DUPDS", "dup_0_0")], mapping[("DUPDS", "dup_0_1")])
+
+    def test_three_way_split_carves_held_out_test(self):
+        rows = self._make_tiny_dataset(dataset="TRI", per_class=10, partition="train")
+        _write_manifest(self.manifest, rows)
+        out = self.tmp / "tri_splits.csv"
+        summary = S.build_splits(self.manifest, "TRI", out, seed=9, val_fraction=0.15, test_fraction=0.15)
+        self.assertGreater(summary["split_counts"]["test"], 0)
+        self.assertGreater(summary["split_counts"]["val"], 0)
+        self.assertGreater(summary["split_counts"]["train"], 0)
+        self.assertEqual(sum(summary["split_counts"].values()), 50)
+        mapping = S.load_split_map(out)
+        self.assertEqual(len(mapping), 50)
+
     def test_official_val_partition_preserved(self):
         rows = self._make_tiny_dataset(dataset="VALDS", per_class=2)
         rows.append({
@@ -422,6 +453,31 @@ class DatasetAndPipelineSmokeTests(_TempCase):
         ds_aug.set_epoch(1)
         third = ds_aug[0]["image"]
         self.assertEqual(tuple(third.shape), (3, 64, 64))
+
+    def test_dataset_cache_roundtrip_matches_uncached(self):
+        rows = rows_for_split(self.manifest, "TINY", "train", self.split_csv)
+        plain = ManifestRetinalDataset(rows, image_size=64, augment=False, seed=5)
+        cached = ManifestRetinalDataset(rows, image_size=64, augment=False, seed=5, cache_dir=self.tmp / "cache")
+        first_plain = plain[0]["image"]
+        first_cached = cached[0]["image"]  # computes preprocessing and writes the cache entry
+        self.assertTrue(bool((first_plain == first_cached).all()))
+        cache_path = cached.cache_path(rows[0])
+        self.assertTrue(cache_path.is_file())
+        second_cached = cached[0]["image"]  # read back from the cache
+        self.assertTrue(bool((first_plain == second_cached).all()))
+        self.assertIn(cached[0]["quality_result"], ("GOOD_QUALITY", "RECAPTURE_REQUIRED", "UNGRADABLE"))
+
+    def test_build_cache_cli_precomputes_entries(self):
+        from ml.eyescan.training import build_cache as BC
+
+        out = self.tmp / "cache_cli"
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = BC.main([
+                "--manifest", str(self.manifest), "--dataset", "TINY", "--out", str(out),
+                "--image-size", "64", "--workers", "1",
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(list((out / "TINY").glob("*_64.npz"))), 20)
 
     def test_train_smoke_and_evaluate_and_export(self):
         run_dir = self.tmp / "run"

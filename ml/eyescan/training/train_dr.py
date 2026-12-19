@@ -109,6 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--early-stopping-patience", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--cache-dir", default=None, help="Optional directory of cached preprocessed images (see build_cache.py)")
     parser.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
     parser.add_argument("--max-samples", type=int, default=None, help="Debug/smoke subset size (first N rows per split)")
     parser.add_argument("--output-dir", default=None)
@@ -146,11 +147,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     cfg = _preprocessing_config(args.image_size, args.preprocess_preset)
     train_ds = ManifestRetinalDataset(
         rows_train, image_size=args.image_size, augment=True, seed=args.seed,
-        preprocessing_config=cfg, max_samples=args.max_samples,
+        preprocessing_config=cfg, max_samples=args.max_samples, cache_dir=args.cache_dir,
     )
     val_ds = ManifestRetinalDataset(
         rows_val, image_size=args.image_size, augment=False, seed=args.seed,
-        preprocessing_config=cfg, max_samples=args.max_samples,
+        preprocessing_config=cfg, max_samples=args.max_samples, cache_dir=args.cache_dir,
     )
 
     train_loader = torch.utils.data.DataLoader(

@@ -1,0 +1,642 @@
+{
+  "dataset": "APTOS2019",
+  "errors": [],
+  "files_checked": 3662,
+  "files_missing": 0,
+  "generated_at": "2026-12-19T06:52:56Z",
+  "manifest": "/home/user/repos/Medical-hackathon-/ml/eyescan/datasets/dataset_manifest.csv",
+  "ok": true,
+  "rows": 3662,
+  "summary": {
+    "datasets": [
+      "APTOS2019"
+    ],
+    "label_counts": {
+      "0": 1805,
+      "1": 370,
+      "2": 999,
+      "3": 193,
+      "4": 295
+    },
+    "partition_counts": {
+      "train": 3662
+    }
+  },
+  "warnings": [
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "00cb6555d108"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "012a242ac6ff"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "0161338f53cc"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "026dcd9af143"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "034cb07a550f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "04ac765f91a1"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "05a5183c92d0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "07419eddd6be"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "0ac436400db4"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "0c7e82daf5a0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "0cb14014117d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "0dce95217626"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1006345f70b7"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "111898ab463d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "11242a67122d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "12e3f5f2cb17"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "135575dc57c9"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1411c8ab7161"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "144b01e7b993"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "14515b8f19b6"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "14e3f84445f7"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1632c4311fc9"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1638404f385c"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "19722bff5a09"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1a1b4b2450ca"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1ae8c165fd53"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1b4625877527"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1c4d87baaffc"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1c5e6cdc7ee1"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1c6d119c3d70"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1c9c583c10bf"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1cb814ed6332"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1dfbede13143"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 3 times within ['train']",
+      "image_id": "1e8a1fdee5b9"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1e9224ccca95"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "1ee1eb7943db"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "22895c89792f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "23d7ca170bdb"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "26e231747848"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "278aa860dffd"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "2923971566fe"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "2a3a1ed1c285"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "2cceb07ff706"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "2df07eb5779f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "2f7789c1e046"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "30cab14951ac"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "36041171f441"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "36677b70b1ef"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "38487e1a5b1f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3a1d3ce00f0c"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3b4a5fcbe5e0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3cd801ffdbf0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3dbfbc11e105"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3ee4841936ef"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3f44d749cd0b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "3fd7df6099e3"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "40e9b5630438"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "42985aa2e32f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 3 times within ['train']",
+      "image_id": "42a850acd2ac"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "43fb6eda9b97"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "46cdc8b685bd"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "48c49f662f7d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "4ce74e5eb51d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "4d7d6928534a"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 3 times within ['train']",
+      "image_id": "4fecf87184e6"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "521d3e264d71"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "530d78467615"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "5b76117c4bcb"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "5dc23e440de3"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "5e7db41b3bee"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "5eb311bcb5f9"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "60f15dd68d30"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "6253f23229b1"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "64678182d8a8"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "65e51e18242b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "68332fdcaa70"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "6c3745a222da"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "6e92b1c5ac8e"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "71c1a3cdbe47"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7550966ef777"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "75a7bc945b7d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7877be80901c"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7a0cff4c24b2"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 4 times within ['train']",
+      "image_id": "7a3ea1779b13"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7b691d9ced34"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7d261f986bef"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "7e160c8b611e"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "80964d8e0863"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "80d24897669f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "80feb1f7ca5e"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "840527bc6628"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "8446826853d0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "8fc09fecd22f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "906d02fb822d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "98f7136d2e7a"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9a3c03a5ad0f"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9b32e8ef0ca0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9b418ce42c13"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9b7b6e4db1d5"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9c5dd3612f0c"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9e3510963315"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "9f1efb799b7b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "a505981d1cab"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "a8b637abd96b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "aca88f566228"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "aeed1f251ceb"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "b06dabab4f09"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "b13d72ceea26"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "b8ac328009e0"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "b9127e38d9b9"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "ba735b286d62"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "bacfb1029f6b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "bb7e0a2544cd"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "bcdc8db5423b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "bfefa7344e7d"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "ca0f1a17c8e5"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "ca891d37a43c"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "cd3fd04d72f5"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "ce887b196c23"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "d28bd830c171"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "d51b3fe0fa1b"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "e8d1c6c07cf2"
+    },
+    {
+      "check": "duplicate_hash_within_partition",
+      "detail": "sha256 repeated 2 times within ['train']",
+      "image_id": "f1a761c68559"
+    }
+  ]
+}

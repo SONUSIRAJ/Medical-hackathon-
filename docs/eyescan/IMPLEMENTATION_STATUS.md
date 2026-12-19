@@ -1,7 +1,7 @@
 # EyeScan — implementation status
 
 **Branch:** `feature/eyescan` (created from `origin/PranavV1` at `257afec`; `main` and `PranavV1` untouched)
-**Last updated:** 19 December 2026 (Milestone 3)
+**Last updated:** 19 December 2026 (Milestone 3 code + first APTOS 2019 baseline trained and evaluated)
 
 This is the living status file for the AI EyeScan module. It records what has actually been done, what has been measured, and what is still pending. A milestone is only marked complete when its outcome holds — not when files merely exist.
 
@@ -23,8 +23,8 @@ This is the living status file for the AI EyeScan module. It records what has ac
 | 0 — Repository audit & integration plan | **Done** (approved 19 Dec) | Report delivered; approved with the decisions above |
 | 1 — Dataset registry, acquisition/licence docs, manifest structure, validation tools | **Done** (approved 19 Dec; "Approve M1, start Milestone 2") | Files created; tests run; no data downloaded |
 | 2 — Image preprocessing & quality pipeline | **Done** (approved 19 Dec; "Approve M2, start Milestone 3") | OpenCV/Pillow/NumPy package under `backend/app/services/eyescan/preprocessing/`; 36 new tests; no existing backend/frontend file changed |
-| 3 — Five-class DR baseline model | **Code done (this milestone); real training blocked on dataset access** | `ml/eyescan/training/` + `ml/eyescan/evaluation/`: splits, dataset, EfficientNet-B0, losses, train/evaluate/export CLIs; verified with 23 unit/smoke tests on synthetic fixtures only — no dataset obtained, no real metrics |
-| 4 — Model evaluation | **Code done; reports pending data** | Metrics/calibration/report library tested; `MODEL_EVALUATION_REPORT.md` states no metrics exist yet |
+| 3 — Five-class DR baseline model | **Done — first real baseline trained on APTOS 2019** | `ml/eyescan/training/` + `ml/eyescan/evaluation/` code + APTOS 2019 obtained (19 Dec 2026) + EfficientNet-B0 trained on CPU (224 px, 10 epochs, best epoch 9) |
+| 4 — Model evaluation | **Internal held-out test done; cross-dataset pending** | 550-image held-out APTOS test: accuracy 0.804, macro F1 0.659, QWK 0.879 (see `MODEL_EVALUATION_REPORT.md`); cross-dataset needs IDRiD/Messidor-2 |
 | 5 — Explainability (Grad-CAM) & uncertainty | Not started | |
 | 6 — Backend integration (FastAPI routes, SQLite tables) | Not started | Reuse `get_current_user`, `check_patient_access`, `require_clinician`, `log_audit`, upload patterns |
 | 7 — Frontend integration (vanilla ES-module pages) | Not started | |
@@ -115,17 +115,54 @@ This is the living status file for the AI EyeScan module. It records what has ac
 - **No dataset downloaded and no real model trained** — blocked on APTOS/IDRiD access (Kaggle account + rules + API token via secure card; IEEE DataPort for IDRiD). No metrics were invented or copied.
 - Smoke runs used tiny synthetic fixtures on CPU with `--no-pretrained` (no network download of weights).
 
+## Milestone 4 — first real baseline on APTOS 2019 (19 Dec 2026)
+
+### Dataset and split
+- APTOS 2019 obtained via the Kaggle API with the creator's competition access (secure-input token, not stored). Only the labelled training partition was fetched (`train_images/` 3,662 PNG, 8.6 GB + `train.csv`) because the full 10.2 GB archive did not fit beside an unpack on the sandbox's 15 GB free disk. Details: `docs/eyescan/DATASET_ACQUISITION.md` §6.
+- Manifest rebuilt: 3,662 rows, 0 skipped, 0 errors; validation: `ok: true`, 0 missing, 123 duplicate-sha256 warnings (251 images; known APTOS duplicates) → `ml/eyescan/datasets/evaluation/APTOS2019_validation.json`.
+- Split (`ml/eyescan/datasets/manifests/APTOS2019_splits.csv`, seed 42, val 0.15, test 0.15): **2,644 train / 468 val / 550 held-out test**; duplicate-hash groups merged (128) so no duplicate spans splits. No patient ids exist in APTOS (limitation).
+
+### Code additions / changes (this update)
+- `ml/eyescan/training/splits.py` — added optional `--test-fraction` (held-out test from the train pool) and sha256 duplicate-hash grouping so exact duplicates never straddle splits; majority-vote label for merged groups.
+- `ml/eyescan/training/dataset.py` — optional `cache_dir` for preprocessed `.npz` entries (falls back to the live pipeline for missing/corrupt entries; verified byte-identical output by test).
+- `ml/eyescan/training/build_cache.py` — new CLI that precomputes the deterministic Milestone 2 preprocessing output once (multiprocess; APTOS 224 px: 3,662 images in 334 s, 530 MB; git-ignored).
+- `ml/eyescan/training/train_dr.py`, `evaluate.py` — `--cache-dir` flag passed to the dataset.
+- `.gitignore` — added `ml/eyescan/runs/` (checkpoints/config/history stay out of git).
+- `tests/test_eyescan_training_eval.py` — 4 new tests (duplicate-safe split, 3-way split, cache round-trip, `build_cache` CLI) → **27 tests** in this file.
+- Docs updated: `MODEL_EVALUATION_REPORT.md` (real results), `MODEL_TRAINING_GUIDE.md` (actual run + cache step), `DATASET_ACQUISITION.md` (§6 acquisition log), `dataset_registry.md`, `licence_and_provenance.md`.
+
+### Training run (CPU-only sandbox, 4 vCPU, 7 GB RAM)
+- EfficientNet-B0, ImageNet weights, 224 px, batch 32, weighted CE (class weights `[0.406, 1.981, 0.738, 3.804, 2.426]`), AdamW lr 3e-4 wd 1e-4, cosine, 10 epochs, seed 42, ~141 s/epoch, best epoch 9 (val macro-F1 0.719). Run dir `ml/eyescan/runs/aptos2019_efficientnet_b0_cpu_v1/` (git-ignored); exported model card `ml/eyescan/models/diabetic_retinopathy/v1/` (git-ignored).
+- Note: 224 px / 10 epochs instead of the documented default 384 px / 20 epochs because no GPU is available in the sandbox (documented deviation).
+
+### Held-out test results (550 images, single evaluation)
+| Metric | Value | 95% bootstrap CI |
+|---|---|---|
+| Accuracy | 0.804 | 0.771–0.836 |
+| Macro F1 | 0.659 | 0.602–0.712 |
+| Weighted F1 | 0.805 | — |
+| Quadratic weighted kappa | 0.879 | 0.846–0.907 |
+| Macro AUROC (OvR) | 0.934 | — |
+| Referable DR (≥2) sensitivity / specificity | 0.830 / 0.972 | — |
+| ECE / Brier | 0.101 / 0.303 | — |
+
+Per-class and confusion-matrix tables, failure cases and limitations: `MODEL_EVALUATION_REPORT.md`; report files in `ml/eyescan/reports/aptos2019_efficientnet_b0_cpu_v1_test/` (`metrics.json`, `evaluation_summary.md`, `confusion_matrix.png`); validation-split reference run in `..._val/`.
+
+### What is still not done
+- Cross-dataset evaluation (IDRiD, Messidor-2), quality-subgroup analysis, robustness perturbations, device-specific captures — all pending (see experiment table in `MODEL_EVALUATION_REPORT.md`).
+- A larger GPU run at 384 px / 20 epochs (MPS or cloud) and regularisation to address the clear overfitting (train loss 0.169 vs val loss ~1.0 at epoch 10).
+
 ## Test run results
 
 Recorded on the `feature/eyescan` working tree (Python 3.12, fresh venv with `requirements.txt`; run with `PYTHONDONTWRITEBYTECODE=1`):
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s tests -p "test_*.py"` | **138 tests — OK (skipped=3)** — 65 original + 14 dataset-tool + 36 preprocessing + 23 training/evaluation tests (Milestone 3) |
+| `python -m unittest discover -s tests -p "test_*.py"` | **142 tests — OK (skipped=3)** — 65 original + 14 dataset-tool + 36 preprocessing + 27 training/evaluation tests |
 | `node --test tests/test_frontend_modules.mjs` | 6/6 pass (unchanged) |
 
 Baseline before the EyeScan work (same environment without opencv/rapidfuzz): 65 tests → 59 pass / 1 fail / 2 error / 3 skipped. Those 3 were pre-existing optional-dependency failures, fixed in Milestone 1 via `requirements.txt` with no unrelated functionality changed.
 
 ## Next step
 
-The training/evaluation pipeline is ready. To get real results: provide Kaggle access for APTOS 2019 (rules accepted + API token via secure card) and download IDRiD from IEEE DataPort → build and validate the manifest → build splits → train the baseline (local Apple MPS for a small run; cloud GPU for full training) → evaluate and fill `MODEL_EVALUATION_REPORT.md`. Alternatively Milestone 5 (Grad-CAM + uncertainty code) can be built before data arrives.
+The first baseline exists and is evaluated on a held-out APTOS 2019 test split. Next options: (a) obtain IDRiD (IEEE DataPort, CC BY 4.0) or Messidor-2 (ADCIS form) for the cross-dataset experiment; (b) a GPU run at 384 px / 20 epochs with stronger regularisation; (c) Milestone 5 — Grad-CAM visual explanation and uncertainty estimation (code can be built and tested without new data; it needs a checkpoint, which now exists).

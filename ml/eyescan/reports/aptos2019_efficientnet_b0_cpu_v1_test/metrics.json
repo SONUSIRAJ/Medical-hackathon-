@@ -1,0 +1,448 @@
+{
+  "calibration": {
+    "brier_score": 0.3031758475597834,
+    "expected_calibration_error": 0.10124382598833606,
+    "n_bins": 10,
+    "reliability_curve": [
+      {
+        "accuracy": 0.0,
+        "bin_lower": 0.0,
+        "bin_upper": 0.1,
+        "count": 0,
+        "mean_confidence": 0.0
+      },
+      {
+        "accuracy": 0.0,
+        "bin_lower": 0.1,
+        "bin_upper": 0.2,
+        "count": 0,
+        "mean_confidence": 0.0
+      },
+      {
+        "accuracy": 0.0,
+        "bin_lower": 0.2,
+        "bin_upper": 0.30000000000000004,
+        "count": 0,
+        "mean_confidence": 0.0
+      },
+      {
+        "accuracy": 0.0,
+        "bin_lower": 0.30000000000000004,
+        "bin_upper": 0.4,
+        "count": 1,
+        "mean_confidence": 0.3750661611557007
+      },
+      {
+        "accuracy": 0.3333333333333333,
+        "bin_lower": 0.4,
+        "bin_upper": 0.5,
+        "count": 9,
+        "mean_confidence": 0.4701668719450633
+      },
+      {
+        "accuracy": 0.38235294117647056,
+        "bin_lower": 0.5,
+        "bin_upper": 0.6000000000000001,
+        "count": 34,
+        "mean_confidence": 0.5499871197868796
+      },
+      {
+        "accuracy": 0.6153846153846154,
+        "bin_lower": 0.6000000000000001,
+        "bin_upper": 0.7000000000000001,
+        "count": 26,
+        "mean_confidence": 0.6534522840609918
+      },
+      {
+        "accuracy": 0.6486486486486487,
+        "bin_lower": 0.7000000000000001,
+        "bin_upper": 0.8,
+        "count": 37,
+        "mean_confidence": 0.7499808185809368
+      },
+      {
+        "accuracy": 0.7021276595744681,
+        "bin_lower": 0.8,
+        "bin_upper": 0.9,
+        "count": 47,
+        "mean_confidence": 0.8542415537732713
+      },
+      {
+        "accuracy": 0.8914141414141414,
+        "bin_lower": 0.9,
+        "bin_upper": 1.0,
+        "count": 396,
+        "mean_confidence": 0.9835595240195593
+      }
+    ]
+  },
+  "confidence_intervals": {
+    "accuracy": {
+      "alpha": 0.05,
+      "bootstrap_mean": 0.8039254545454546,
+      "lower": 0.7709090909090909,
+      "num_samples": 1000,
+      "point": 0.8036363636363636,
+      "seed": 42,
+      "upper": 0.8363636363636363
+    },
+    "macro_f1": {
+      "alpha": 0.05,
+      "bootstrap_mean": 0.6571166018439674,
+      "lower": 0.6016868774999033,
+      "num_samples": 1000,
+      "point": 0.6591836528421895,
+      "seed": 42,
+      "upper": 0.7116005155449423
+    },
+    "quadratic_weighted_kappa": {
+      "alpha": 0.05,
+      "bootstrap_mean": 0.8791647092467644,
+      "lower": 0.846155216447778,
+      "num_samples": 1000,
+      "point": 0.8791337887295595,
+      "seed": 42,
+      "upper": 0.9071715789134657
+    },
+    "referable_sensitivity": {
+      "alpha": 0.05,
+      "bootstrap_mean": 0.8292053565877737,
+      "lower": 0.7792548444671087,
+      "num_samples": 1000,
+      "point": 0.8295964125560538,
+      "seed": 42,
+      "upper": 0.875
+    },
+    "referable_specificity": {
+      "alpha": 0.05,
+      "bootstrap_mean": 0.9723978578653664,
+      "lower": 0.9537558873902805,
+      "num_samples": 1000,
+      "point": 0.9724770642201835,
+      "seed": 42,
+      "upper": 0.9880961212378127
+    }
+  },
+  "failure_cases": [
+    {
+      "confidence": 0.9990948438644409,
+      "image_id": "c9ea9d5eab65",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/c9ea9d5eab65.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9976938366889954,
+      "image_id": "a8b637abd96b",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/a8b637abd96b.png",
+      "true_label": 0,
+      "true_name": "No DR"
+    },
+    {
+      "confidence": 0.9976938366889954,
+      "image_id": "e2c3b037413b",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/e2c3b037413b.png",
+      "true_label": 0,
+      "true_name": "No DR"
+    },
+    {
+      "confidence": 0.9963196516036987,
+      "image_id": "a804cef3e51f",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/a804cef3e51f.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9957193732261658,
+      "image_id": "b0cc9f8d06e4",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/b0cc9f8d06e4.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9945029020309448,
+      "image_id": "bb5083fae98f",
+      "pred_label": 4,
+      "pred_name": "PDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/bb5083fae98f.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9889365434646606,
+      "image_id": "4b1001050f1d",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/4b1001050f1d.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9811413288116455,
+      "image_id": "6061f5b7378d",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/6061f5b7378d.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9810349345207214,
+      "image_id": "a86c6283fd78",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/a86c6283fd78.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9802671670913696,
+      "image_id": "b06dabab4f09",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/b06dabab4f09.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9802671670913696,
+      "image_id": "d144144a2f3f",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/d144144a2f3f.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9797138571739197,
+      "image_id": "6735931000ec",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/6735931000ec.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9790889620780945,
+      "image_id": "d7e5fe5245e0",
+      "pred_label": 1,
+      "pred_name": "Mild NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/d7e5fe5245e0.png",
+      "true_label": 0,
+      "true_name": "No DR"
+    },
+    {
+      "confidence": 0.9782773852348328,
+      "image_id": "8114d6a160df",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/8114d6a160df.png",
+      "true_label": 1,
+      "true_name": "Mild NPDR"
+    },
+    {
+      "confidence": 0.977840006351471,
+      "image_id": "0ada12c0e78f",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/0ada12c0e78f.png",
+      "true_label": 4,
+      "true_name": "PDR"
+    },
+    {
+      "confidence": 0.9735230803489685,
+      "image_id": "0cb14014117d",
+      "pred_label": 4,
+      "pred_name": "PDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/0cb14014117d.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9735230803489685,
+      "image_id": "4a44cc840ebe",
+      "pred_label": 4,
+      "pred_name": "PDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/4a44cc840ebe.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9662449359893799,
+      "image_id": "6b128e648646",
+      "pred_label": 2,
+      "pred_name": "Moderate NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/6b128e648646.png",
+      "true_label": 3,
+      "true_name": "Severe NPDR"
+    },
+    {
+      "confidence": 0.9640049338340759,
+      "image_id": "7102f29e052e",
+      "pred_label": 3,
+      "pred_name": "Severe NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/7102f29e052e.png",
+      "true_label": 2,
+      "true_name": "Moderate NPDR"
+    },
+    {
+      "confidence": 0.9639723896980286,
+      "image_id": "b96b518596b3",
+      "pred_label": 3,
+      "pred_name": "Severe NPDR",
+      "relative_path": "ml/eyescan/datasets/raw/APTOS2019/train_images/b96b518596b3.png",
+      "true_label": 4,
+      "true_name": "PDR"
+    }
+  ],
+  "meta": {
+    "architecture": "efficientnet_b0",
+    "bootstrap_samples": 1000,
+    "checkpoint": "ml/eyescan/runs/aptos2019_efficientnet_b0_cpu_v1/best.pt",
+    "dataset": "APTOS2019",
+    "device": "cpu",
+    "generated_at": "2026-12-19T07:45:19Z",
+    "image_size": 224,
+    "n_images": 550,
+    "notes": "Research prototype evaluation; no clinical validation. Metrics are reported for this split only.",
+    "seed": 42,
+    "source_manifest": "ml/eyescan/datasets/dataset_manifest.csv",
+    "split": "test"
+  },
+  "metrics": {
+    "accuracy": 0.8036363636363636,
+    "class_names": [
+      "No DR",
+      "Mild NPDR",
+      "Moderate NPDR",
+      "Severe NPDR",
+      "PDR"
+    ],
+    "confusion_matrix": [
+      [
+        265,
+        6,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        46,
+        8,
+        0,
+        1
+      ],
+      [
+        2,
+        33,
+        96,
+        12,
+        10
+      ],
+      [
+        0,
+        1,
+        11,
+        11,
+        5
+      ],
+      [
+        1,
+        1,
+        12,
+        4,
+        24
+      ]
+    ],
+    "macro_auroc_ovr": 0.9342091604844811,
+    "macro_f1": 0.6591836528421895,
+    "macro_precision": 0.6554357325853005,
+    "macro_recall": 0.6782050089408458,
+    "n": 550,
+    "num_classes": 5,
+    "per_class": [
+      {
+        "class_index": 0,
+        "class_name": "No DR",
+        "f1": 0.9814814814814815,
+        "precision": 0.9851301115241635,
+        "predicted": 269,
+        "recall_sensitivity": 0.977859778597786,
+        "specificity": 0.985663082437276,
+        "support": 271
+      },
+      {
+        "class_index": 1,
+        "class_name": "Mild NPDR",
+        "f1": 0.6433566433566434,
+        "precision": 0.5287356321839081,
+        "predicted": 87,
+        "recall_sensitivity": 0.8214285714285714,
+        "specificity": 0.917004048582996,
+        "support": 56
+      },
+      {
+        "class_index": 2,
+        "class_name": "Moderate NPDR",
+        "f1": 0.6857142857142857,
+        "precision": 0.7559055118110236,
+        "predicted": 127,
+        "recall_sensitivity": 0.6274509803921569,
+        "specificity": 0.9219143576826196,
+        "support": 153
+      },
+      {
+        "class_index": 3,
+        "class_name": "Severe NPDR",
+        "f1": 0.39999999999999997,
+        "precision": 0.4074074074074074,
+        "predicted": 27,
+        "recall_sensitivity": 0.39285714285714285,
+        "specificity": 0.9693486590038314,
+        "support": 28
+      },
+      {
+        "class_index": 4,
+        "class_name": "PDR",
+        "f1": 0.5853658536585366,
+        "precision": 0.6,
+        "predicted": 40,
+        "recall_sensitivity": 0.5714285714285714,
+        "specificity": 0.968503937007874,
+        "support": 42
+      }
+    ],
+    "per_class_auroc_ovr": {
+      "0": 0.997434167890066,
+      "1": 0.9471153846153846,
+      "2": 0.9223012462751683,
+      "3": 0.8825602079912425,
+      "4": 0.9216347956505437
+    },
+    "quadratic_weighted_kappa": 0.8791337887295595,
+    "referable_dr": {
+      "fn": 38,
+      "fp": 9,
+      "npv": 0.8932584269662921,
+      "positive_definition": "grade >= 2 (moderate NPDR or worse)",
+      "ppv": 0.9536082474226805,
+      "sensitivity": 0.8295964125560538,
+      "specificity": 0.9724770642201835,
+      "tn": 318,
+      "tp": 185
+    },
+    "weighted_f1": 0.8049256455952686
+  },
+  "warnings": []
+}

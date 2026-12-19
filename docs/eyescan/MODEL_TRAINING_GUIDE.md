@@ -2,7 +2,7 @@
 
 **Milestone 3 documentation.** Code: `ml/eyescan/training/` and `ml/eyescan/evaluation/`. Tests: `tests/test_eyescan_training_eval.py` (23 tests).
 
-> **Status: code implemented and verified with unit tests + a tiny synthetic CPU smoke test only. No dataset has been obtained and no model has been trained on real clinical data — there are no real metrics yet.** This guide is the recipe to run once APTOS 2019 / IDRiD are downloaded and the manifest is built and validated.
+> **Status (19 Dec 2026): APTOS 2019 is obtained and the first baseline has been trained and evaluated on real data** — see `MODEL_EVALUATION_REPORT.md` for the results and this file's section 7 for the exact run. A cross-dataset evaluation (IDRiD / Messidor-2) is still pending those datasets.
 
 ## 1. What the baseline is
 
@@ -27,18 +27,27 @@ Preprocessing: `--preprocess-preset default` (no enhancement) or `enhanced` (CLA
    python ml/eyescan/tools/build_manifest.py --dataset APTOS2019 ...   # see DATASET_ACQUISITION.md
    python ml/eyescan/tools/validate_dataset.py --dataset APTOS2019
    ```
-3. Training/validation split CSV (deterministic, patient-grouped when patient ids exist, label-stratified, official test partitions kept untouched):
+3. Training/validation split CSV (deterministic, patient-grouped when patient ids exist, label-stratified, official test partitions kept untouched; exact duplicate images by sha256 are kept in the same split; an optional held-out test split can be carved from the pool with `--test-fraction`):
    ```bash
    python ml/eyescan/training/splits.py \
        --manifest ml/eyescan/datasets/dataset_manifest.csv \
        --dataset APTOS2019 \
        --out ml/eyescan/datasets/manifests/APTOS2019_splits.csv \
-       --seed 42 --val-fraction 0.15
+       --seed 42 --val-fraction 0.15 --test-fraction 0.15
    ```
 4. Quick sanity check of the manifest:
    ```bash
    python ml/eyescan/training/inspect_dataset.py --dataset APTOS2019
    ```
+5. Optional but strongly recommended on CPU: precompute the deterministic preprocessing output once into a cache (git-ignored, `ml/eyescan/datasets/processed/<KEY>_<size>/`), then pass `--cache-dir` to `train_dr.py` / `evaluate.py`. That removes ~1.2 s/image of full-resolution decoding/quality/crop work from every epoch (3662 APTOS images: 334 s with 4 workers, 530 MB):
+   ```bash
+   python ml/eyescan/training/build_cache.py \
+       --manifest ml/eyescan/datasets/dataset_manifest.csv \
+       --dataset APTOS2019 \
+       --out ml/eyescan/datasets/processed/APTOS2019_224 \
+       --image-size 224 --workers 4
+   ```
+   The cache is only a speed-up: the dataset falls back to the live pipeline for any missing entry and a unit test verifies cached and uncached tensors are identical.
 
 ## 3. Commands
 
@@ -89,5 +98,34 @@ A tiny offline smoke run (tests only, synthetic fixtures; not real training):
 
 ## 6. What is still blocked
 
-- **Dataset access:** APTOS 2019 (Kaggle: account + rules acceptance + API token via secure card) and IDRiD (IEEE DataPort, CC BY 4.0) have not been downloaded (Milestone 1 decision 6: no large downloads before storage/access are verified).
-- **No real metrics exist.** `MODEL_EVALUATION_REPORT.md` lists the required evaluation experiments with status "pending — dataset not obtained"; nothing is estimated or copied from published papers.
+- **Resolved 19 Dec 2026:** APTOS 2019 is obtained (3,662 labelled images via the Kaggle API with the creator's competition access; only the 3,662-image `train_images/` subset was fetched because the full 10.2 GB archive did not fit beside an unpack on the 15 GB sandbox disk), the manifest is validated, a 2,644 / 468 / 550 train/val/test split exists, and the first EfficientNet-B0 baseline is trained and evaluated (see section 7).
+- **Still blocked:** IDRiD (IEEE DataPort, CC BY 4.0) and Messidor-2 (ADCIS form) for cross-dataset evaluation, and a GPU run at the documented 384 px / 20 epochs.
+
+## 7. Actual run — first APTOS 2019 baseline (19 Dec 2026)
+
+- Manifest: `ml/eyescan/datasets/dataset_manifest.csv` (3,662 rows, validated — `APTOS2019_validation.json`; 123 duplicate-sha256 warnings).
+- Split: `ml/eyescan/datasets/manifests/APTOS2019_splits.csv` — seed 42, val 0.15, **test 0.15** → 2,644 train / 468 val / 550 held-out test; 128 duplicate-hash groups merged into one split.
+- Preprocessing cache: `ml/eyescan/datasets/processed/APTOS2019_224` (`build_cache.py`, 224 px default preset).
+- Training command (see `config.json` for the full recorded metadata):
+  ```bash
+  python ml/eyescan/training/train_dr.py \
+      --manifest ml/eyescan/datasets/dataset_manifest.csv --dataset APTOS2019 \
+      --split-csv ml/eyescan/datasets/manifests/APTOS2019_splits.csv \
+      --arch efficientnet_b0 --image-size 224 --batch-size 32 --epochs 10 \
+      --early-stopping-patience 3 --loss weighted_ce --seed 42 --device cpu \
+      --num-workers 2 --cache-dir ml/eyescan/datasets/processed/APTOS2019_224 \
+      --output-dir ml/eyescan/runs/aptos2019_efficientnet_b0_cpu_v1
+  ```
+- Duration: ~141 s per epoch on 4 vCPU (CPU-only sandbox), 10 epochs, best epoch 9 on validation macro-F1 (0.719).
+- Evaluation command (test split, run once):
+  ```bash
+  python ml/eyescan/training/evaluate.py \
+      --checkpoint ml/eyescan/runs/aptos2019_efficientnet_b0_cpu_v1/best.pt \
+      --manifest ml/eyescan/datasets/dataset_manifest.csv --dataset APTOS2019 \
+      --split test --split-csv ml/eyescan/datasets/manifests/APTOS2019_splits.csv \
+      --cache-dir ml/eyescan/datasets/processed/APTOS2019_224 --device cpu \
+      --output-dir ml/eyescan/reports/aptos2019_efficientnet_b0_cpu_v1_test
+  ```
+- Result: test accuracy 0.804, macro F1 0.659, QWK 0.879 — details and limitations in `MODEL_EVALUATION_REPORT.md`.
+- Deviation from the default recipe: **224 px / 10 epochs** instead of 384 px / 20 epochs because the sandbox has no GPU; a GPU (MPS or cloud) run at 384 px is the next training-side step.
+- Evidence committed to git: runtime config contains only relative paths and small JSON/Markdown tables — the checkpoint (`ml/eyescan/runs/`), image cache (`ml/eyescan/datasets/processed/`) and model weights stay git-ignored.

@@ -5,6 +5,8 @@ partitions untouched, and splits the remaining rows into train and val:
 
 - if any row carries a ``patient_id``, all images of a patient stay in one split;
 - otherwise each image is its own group (no patient ids in APTOS/EyePACS/IDRiD);
+- groups sharing an identical image sha256 are merged, so exact duplicates stay
+  in one split and validation images are never leaked from training;
 - the split is stratified by the label of each group and seeded for reproducibility.
 
 The output CSV is the single record of the split; evaluate/train scripts read it
@@ -58,10 +60,19 @@ def build_splits(
     *,
     seed: int = 42,
     val_fraction: float = 0.15,
+    test_fraction: float = 0.0,
 ) -> Dict[str, object]:
-    """Create ``out_csv`` with a deterministic train/val/test split; return a summary."""
+    """Create ``out_csv`` with a deterministic train/val/test split; return a summary.
+
+    ``test_fraction`` carves an additional held-out test split from the pool
+    (raw training partition); ``0`` keeps the previous behaviour (only val).
+    """
     if not (0.0 <= val_fraction < 1.0):
         raise ValueError("val_fraction must be in [0, 1)")
+    if not (0.0 <= test_fraction < 1.0):
+        raise ValueError("test_fraction must be in [0, 1)")
+    if val_fraction + test_fraction >= 1.0:
+        raise ValueError("val_fraction + test_fraction must be < 1")
     rows = [r for r in read_manifest_rows(manifest_path) if (r.get("dataset") or "").strip().lower() == dataset.strip().lower()]
     if not rows:
         raise ValueError(f"No manifest rows found for dataset '{dataset}'")
@@ -89,35 +100,88 @@ def build_splits(
             key = f"image:{row['image_id']}"
         groups.setdefault(key, []).append(row)
 
+    # Merge groups that share identical image content (sha256): exact duplicates
+    # must stay in the same split so validation images are never seen in training.
+    parent = {key: key for key in groups}
+
+    def _find(key: str) -> str:
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    hash_owner: Dict[str, str] = {}
+    duplicate_merges = 0
+    for key, group_rows in groups.items():
+        for row in group_rows:
+            digest = (row.get("sha256") or "").strip().lower()
+            if not digest:
+                continue
+            owner = hash_owner.get(digest)
+            if owner is None:
+                hash_owner[digest] = key
+                continue
+            root_a, root_b = _find(owner), _find(key)
+            if root_a != root_b:
+                parent[root_b] = root_a
+                duplicate_merges += 1
+    if duplicate_merges:
+        merged: Dict[str, List[Dict[str, str]]] = {}
+        for key, group_rows in groups.items():
+            merged.setdefault(_find(key), []).extend(group_rows)
+        groups = merged
+
     rng = np.random.default_rng(int(seed))
     by_class: Dict[int, List[str]] = {}
     group_label: Dict[str, int] = {}
     for key, group_rows in groups.items():
-        try:
-            label = int(float(group_rows[0]["label"]))
-        except (TypeError, ValueError):
+        parsed = []
+        for row in group_rows:
+            try:
+                parsed.append(int(float(row["label"])))
+            except (TypeError, ValueError):
+                continue
+        if parsed:
+            # majority label of the group (ties resolved to the lower grade)
+            counts = {lbl: parsed.count(lbl) for lbl in set(parsed)}
+            label = sorted(counts, key=lambda lbl: (-counts[lbl], lbl))[0]
+        else:
             label = -1
         group_label[key] = label
         by_class.setdefault(label, []).append(key)
 
+    test_keys = set()
     val_keys = set()
     for label in sorted(by_class):
         keys = sorted(by_class[label])
         rng.shuffle(keys)
-        if len(keys) < 2:
+        remaining = keys
+        if test_fraction > 0 and len(keys) >= 3:
+            n_test = int(round(len(keys) * float(test_fraction)))
+            n_test = min(n_test, len(keys) - 2)  # keep at least one train and one val group
+            if n_test > 0:
+                test_keys.update(keys[:n_test])
+                remaining = keys[n_test:]
+        if len(remaining) < 2:
             continue  # keep a single group in train so nothing is lost
-        n_val = max(1, int(round(len(keys) * float(val_fraction))))
-        n_val = min(n_val, len(keys) - 1)
-        val_keys.update(keys[:n_val])
+        n_val = max(1, int(round(len(remaining) * float(val_fraction))))
+        n_val = min(n_val, len(remaining) - 1)
+        val_keys.update(remaining[:n_val])
 
     if not val_keys and len(groups) >= 2:
         # Ensure a non-empty validation split on tiny datasets.
-        all_keys = sorted(groups)
-        pick = all_keys[int(rng.integers(0, len(all_keys)))]
-        val_keys.add(pick)
+        all_keys = [k for k in sorted(groups) if k not in test_keys]
+        if len(all_keys) >= 2:
+            pick = all_keys[int(rng.integers(0, len(all_keys)))]
+            val_keys.add(pick)
 
     for key, group_rows in groups.items():
-        destination = "val" if key in val_keys else "train"
+        if key in test_keys:
+            destination = "test"
+        elif key in val_keys:
+            destination = "val"
+        else:
+            destination = "train"
         for row in group_rows:
             split_for[row["image_id"]] = destination
 
@@ -162,10 +226,13 @@ def build_splits(
         "split_counts": split_counts,
         "class_counts": class_counts,
         "grouped_by_patient": bool(has_patient_ids),
+        "duplicate_hash_groups_merged": int(duplicate_merges),
         "patients_per_split": {k: len(v) for k, v in patients.items()},
         "seed": int(seed),
         "val_fraction_requested": float(val_fraction),
         "val_fraction_achieved": (split_counts["val"] / n_train_val) if n_train_val else 0.0,
+        "test_fraction_requested": float(test_fraction),
+        "test_fraction_achieved": (split_counts["test"] / (n_train_val + split_counts["test"])) if (n_train_val + split_counts["test"]) else 0.0,
         "split_csv": str(destination_path),
     }
 
@@ -177,11 +244,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--out", required=True, help="Output split CSV path")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--val-fraction", type=float, default=0.15)
+    parser.add_argument("--test-fraction", type=float, default=0.0, help="Optional held-out test split fraction from the train pool (default 0: none)")
     args = parser.parse_args(argv)
     try:
         summary = build_splits(
             args.manifest, args.dataset, args.out,
-            seed=args.seed, val_fraction=args.val_fraction,
+            seed=args.seed, val_fraction=args.val_fraction, test_fraction=args.test_fraction,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

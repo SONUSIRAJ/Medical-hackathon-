@@ -27,6 +27,7 @@ tmp/
 ml/eyescan/datasets/raw/
 ml/eyescan/datasets/processed/
 ml/eyescan/models/
+ml/eyescan/runs/
 *.pt
 *.pth
 *.onnx
